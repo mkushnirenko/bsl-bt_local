@@ -97,6 +97,26 @@ def test_string_timestamp_is_parsed() -> None:
     assert packets[0].timestamp == 1760000000.0
 
 
+def test_tags_are_flattened_and_epoch_time_is_used() -> None:
+    parser = JSONStreamParser()
+    payload = {
+        "sn": "TESTSERIAL01_bms",
+        "identifier": "RackInformationRequest",
+        "mi": 0,
+        "time": 1796247284,
+        "tags": {"Current": 18.39, "RackSOC": 66},
+        "gw_sn": "TESTSERIAL01",
+        "data_type": "service",
+    }
+    packets = parser.feed(b"`" + _encode(payload) + b"'")
+
+    assert len(packets) == 1
+    assert packets[0].values["Current"] == 18.39
+    assert packets[0].values["RackSOC"] == 66
+    assert packets[0].values["gw_sn"] == "TESTSERIAL01"
+    assert packets[0].timestamp == 1796247284.0
+
+
 def test_same_identifier_with_new_timestamp_is_accepted() -> None:
     parser = JSONStreamParser()
     first = dict(RACK_PACKET)

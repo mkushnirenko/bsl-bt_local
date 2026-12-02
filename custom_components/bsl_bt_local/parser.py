@@ -179,8 +179,11 @@ class JSONStreamParser:
             self.stats.parse_errors += 1
             return None
 
-        raw_timestamp = decoded.get("unix_time")
+        raw_timestamp = decoded.get("unix_time", decoded.get("time"))
         timestamp = self._parse_timestamp(raw_timestamp)
+
+        tags = decoded.get("tags")
+        values = {**decoded, **tags} if isinstance(tags, dict) else decoded
 
         canonical = json.dumps(
             decoded,
@@ -203,6 +206,6 @@ class JSONStreamParser:
         self.stats.packets_received += 1
         return ParsedPacket(
             identifier=identifier,
-            values=decoded,
+            values=values,
             timestamp=timestamp,
         )
