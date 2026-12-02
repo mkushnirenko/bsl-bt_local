@@ -1,0 +1,120 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Додати логер акумулятора BSL",
+        "menu_options": {
+          "select_device": "Вибрати виявлений пристрій",
+          "manual": "Ввести Bluetooth-адресу вручну"
+        }
+      },
+      "select_device": {
+        "title": "Виберіть логер акумулятора BSL",
+        "description": "Виберіть Bluetooth-пристрій. Інтеграція перевірить, чи доступний сервіс даних BSL.",
+        "data": {
+          "address": "Пристрій"
+        }
+      },
+      "manual": {
+        "title": "Введіть Bluetooth-адресу",
+        "description": "Введіть MAC-адресу або UUID Bluetooth логера BSL.",
+        "data": {
+          "address": "Bluetooth-адреса або UUID",
+          "name": "Назва (необов'язково)"
+        }
+      },
+      "bluetooth_confirm": {
+        "title": "Додати логер акумулятора BSL",
+        "description": "Додати **{name}** (`{address}`)?"
+      }
+    },
+    "abort": {
+      "already_configured": "Цей пристрій уже налаштовано.",
+      "cannot_connect": "Не вдалося підключитися до пристрою. Переконайтеся, що він увімкнений, знаходиться в зоні дії, а Bluetooth-адаптер працює.",
+      "no_devices_found": "Bluetooth-пристроїв не виявлено. Переконайтеся, що логер увімкнений і знаходиться в зоні дії, потім повторіть спробу.",
+      "not_supported": "Пристрій не надає очікуваний BLE-сервіс BSL.",
+      "unknown": "Сталася непередбачена помилка."
+    },
+    "error": {
+      "cannot_connect": "Не вдалося підключитися до пристрою. Переконайтеся, що він увімкнений, знаходиться в зоні дії, а Bluetooth-адаптер працює.",
+      "invalid_address": "Введіть дійсну MAC-адресу або UUID Bluetooth.",
+      "not_supported": "Пристрій не надає очікуваний BLE-сервіс BSL.",
+      "unknown": "Сталася непередбачена помилка."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "soc": {
+        "name": "Заряд акумулятора (SOC)"
+      },
+      "soh": {
+        "name": "Стан здоров'я акумулятора (SOH)"
+      },
+      "voltage": {
+        "name": "Напруга акумулятора"
+      },
+      "current": {
+        "name": "Струм акумулятора"
+      },
+      "power": {
+        "name": "Потужність акумулятора"
+      },
+      "remaining_capacity": {
+        "name": "Залишкова ємність"
+      },
+      "full_capacity": {
+        "name": "Повна ємність"
+      },
+      "board_temperature": {
+        "name": "Температура плати BMS"
+      },
+      "environment_temperature": {
+        "name": "Температура навколишнього середовища"
+      },
+      "cell_voltage": {
+        "name": "Напруга комірки {number}"
+      },
+      "min_cell_voltage": {
+        "name": "Мінімальна напруга комірки"
+      },
+      "max_cell_voltage": {
+        "name": "Максимальна напруга комірки"
+      },
+      "cell_voltage_delta": {
+        "name": "Різниця напруг комірок"
+      },
+      "min_cell_index": {
+        "name": "Індекс комірки з мінімальною напругою"
+      },
+      "max_cell_index": {
+        "name": "Індекс комірки з максимальною напругою"
+      },
+      "temperature": {
+        "name": "Температура T{number}"
+      },
+      "fault_code": {
+        "name": "Код несправності"
+      },
+      "protection_state": {
+        "name": "Стан захисту"
+      },
+      "balance_state": {
+        "name": "Стан балансування"
+      },
+      "last_packet": {
+        "name": "Останні дані отримано"
+      }
+    },
+    "binary_sensor": {
+      "ble_connection": {
+        "name": "Bluetooth-з'єднання"
+      },
+      "charge_mos": {
+        "name": "MOS заряду"
+      },
+      "discharge_mos": {
+        "name": "MOS розряду"
+      }
+    }
+  }
+}

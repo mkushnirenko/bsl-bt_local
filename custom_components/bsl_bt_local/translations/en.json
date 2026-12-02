@@ -1,0 +1,120 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Add BSL battery logger",
+        "menu_options": {
+          "select_device": "Select a discovered device",
+          "manual": "Enter a Bluetooth address manually"
+        }
+      },
+      "select_device": {
+        "title": "Select a BSL battery logger",
+        "description": "Choose a Bluetooth device. The integration checks that it exposes the BSL data service.",
+        "data": {
+          "address": "Device"
+        }
+      },
+      "manual": {
+        "title": "Enter Bluetooth address",
+        "description": "Enter the Bluetooth MAC address or UUID of the BSL logger.",
+        "data": {
+          "address": "Bluetooth address or UUID",
+          "name": "Name (optional)"
+        }
+      },
+      "bluetooth_confirm": {
+        "title": "Add BSL battery logger",
+        "description": "Do you want to add **{name}** (`{address}`)?"
+      }
+    },
+    "abort": {
+      "already_configured": "This device is already configured.",
+      "cannot_connect": "Could not connect to the device. Make sure it is powered on, in range, and the Bluetooth adapter is working.",
+      "no_devices_found": "No Bluetooth devices were discovered. Make sure the logger is powered on and in range, then try again.",
+      "not_supported": "The device does not expose the expected BSL BLE service.",
+      "unknown": "An unexpected error occurred."
+    },
+    "error": {
+      "cannot_connect": "Could not connect to the device. Make sure it is powered on, in range, and the Bluetooth adapter is working.",
+      "invalid_address": "Enter a valid Bluetooth MAC address or UUID.",
+      "not_supported": "The device does not expose the expected BSL BLE service.",
+      "unknown": "An unexpected error occurred."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "soc": {
+        "name": "Battery SOC"
+      },
+      "soh": {
+        "name": "Battery SOH"
+      },
+      "voltage": {
+        "name": "Battery voltage"
+      },
+      "current": {
+        "name": "Battery current"
+      },
+      "power": {
+        "name": "Battery power"
+      },
+      "remaining_capacity": {
+        "name": "Remaining capacity"
+      },
+      "full_capacity": {
+        "name": "Full capacity"
+      },
+      "board_temperature": {
+        "name": "BMS board temperature"
+      },
+      "environment_temperature": {
+        "name": "Environment temperature"
+      },
+      "cell_voltage": {
+        "name": "Cell {number} voltage"
+      },
+      "min_cell_voltage": {
+        "name": "Minimum cell voltage"
+      },
+      "max_cell_voltage": {
+        "name": "Maximum cell voltage"
+      },
+      "cell_voltage_delta": {
+        "name": "Cell voltage delta"
+      },
+      "min_cell_index": {
+        "name": "Minimum cell index"
+      },
+      "max_cell_index": {
+        "name": "Maximum cell index"
+      },
+      "temperature": {
+        "name": "Temperature T{number}"
+      },
+      "fault_code": {
+        "name": "Fault code"
+      },
+      "protection_state": {
+        "name": "Protection state"
+      },
+      "balance_state": {
+        "name": "Balance state"
+      },
+      "last_packet": {
+        "name": "Last data received"
+      }
+    },
+    "binary_sensor": {
+      "ble_connection": {
+        "name": "Bluetooth connection"
+      },
+      "charge_mos": {
+        "name": "Charge MOS"
+      },
+      "discharge_mos": {
+        "name": "Discharge MOS"
+      }
+    }
+  }
+}
