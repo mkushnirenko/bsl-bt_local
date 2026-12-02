@@ -1,0 +1,285 @@
+# BSL-BT Local
+
+Local Home Assistant integration for BSL B-LFP48 batteries equipped with a WL1001-WB-GPS Bluetooth logger. The integration connects directly to the logger over BLE, subscribes to its JSON notifications and exposes battery data without any cloud service.
+
+The integration is read-only: it never sends configuration or control commands to the battery.
+
+## Features
+
+- Automatic Bluetooth discovery by the BSL data service UUID (`000000ff-...`) and by the `wl1001_*` local name.
+- Fallback to a discovered-device picker or manual Bluetooth address entry.
+- One persistent BLE connection per logger with automatic reconnect and exponential backoff.
+- Reassembly of fragmented and concatenated JSON notifications, including binary prefixes and duplicate suppression.
+- Battery, cell, temperature, MOS, alarm and connectivity entities.
+- Diagnostics download with parser statistics and raw packet information.
+- English and Ukrainian translations.
+
+## Requirements
+
+- Home Assistant 2024.8 or newer.
+- A working Bluetooth adapter, Bluetooth proxy or remote adapter that supports active connections.
+- The battery logger powered on and within Bluetooth range.
+- Home Assistant must be able to establish an outgoing BLE connection. Passive-only advertisements are not sufficient.
+
+## Installation
+
+### HACS
+
+1. Open HACS, choose **Integrations**, then the three-dot menu and **Custom repositories**.
+2. Add `https://github.com/mkushnirenko/bsl-bt_local` with category **Integration**.
+3. Install **BSL-BT Local** and restart Home Assistant.
+4. Go to **Settings → Devices & services → Add integration** and search for **BSL-BT Local**.
+
+### Manual
+
+Copy the `custom_components/bsl_bt_local` directory into your Home Assistant `config/custom_components/` directory and restart Home Assistant.
+
+The Home Assistant domain and folder must be `bsl_bt_local` because hyphens are not valid in integration domains. The repository itself is called `bsl-bt_local`.
+
+## Configuration
+
+The logger is normally discovered automatically. A discovered device only needs confirmation.
+
+If automatic discovery does not show the device, open the integration manually and either:
+
+- select the logger from the list of connectable Bluetooth devices, or
+- enter its Bluetooth MAC address or UUID.
+
+The integration validates that the device exposes the expected BSL service and data characteristic before creating the config entry.
+
+## Entities
+
+### Sensors
+
+| Entity | Unit | Notes |
+| --- | --- | --- |
+| Battery SOC | % | `RackSOC` |
+| Battery SOH | % | `RackSOH` |
+| Battery voltage | V | `RackTotalVoltage` |
+| Battery current | A | Positive = charging, negative = discharging |
+| Battery power | W | Voltage × current, keeps the sign |
+| Remaining capacity | Ah | `remain_capacity` |
+| Full capacity | Ah | `capacity` |
+| BMS board temperature | °C | `boardTemp` |
+| Environment temperature | °C | `envTemp` |
+| Cell 1-16 voltage | V | `V1`-`V16`, converted from mV |
+| Minimum cell voltage | V | Lowest cell value |
+| Maximum cell voltage | V | Highest cell value |
+| Cell voltage delta | mV | Maximum minus minimum |
+| Minimum cell index | - | Diagnostic |
+| Maximum cell index | - | Diagnostic |
+| Temperature T1-T4 | °C | `T1`-`T4` |
+| Fault code | - | Diagnostic, raw `fault` value |
+| Protection state | - | Diagnostic, raw value |
+| Balance state | - | Diagnostic, raw value |
+| Last data received | timestamp | Diagnostic |
+
+### Binary sensors
+
+| Entity | Notes |
+| --- | --- |
+| Bluetooth connection | Always available, shows the BLE link state |
+| Charge MOS | Diagnostic; raw `chargeSw` value is an attribute |
+| Discharge MOS | Diagnostic; raw `dischargeSw` value is an attribute |
+
+Cell min/max index and fault/protection/balance entities are diagnostic. The 16 cell voltage entities are created even when fewer cells report data; missing cells remain unknown.
+
+## Data semantics and limitations
+
+- `Current` is treated as positive while charging and negative while discharging, based on the observed BSL payload.
+- Percent values are passed through without rescaling.
+- Cell voltages are converted from millivolts to volts.
+- Cell voltage delta is exposed in millivolts to preserve integer precision.
+- The `mosStatus` values `chargeSw` and `dischargeSw` are mapped as `1 = on`, `0 = off`. The exact polarity still needs confirmation on real hardware.
+- The `fault` value is exposed as a raw integer and as a list of set bit positions. The meaning of individual bits is not claimed until it is confirmed for this logger.
+- `protection`, `balance` and `EquilibriumState` are exposed as raw values. Their semantics are firmware-dependent.
+- GPS data from `LocationReport` is parsed for diagnostics but is not exposed as sensors.
+- Unknown packet identifiers are counted and shown in the last-packet attributes and diagnostics rather than being treated as errors.
+
+The integration does not assume that any write command is required to start notifications. If a logger turns out to require a handshake, notifications will simply stay empty and the connection will remain available for further investigation.
+
+## Troubleshooting
+
+### The device is not discovered
+
+- Confirm the logger is powered on and in range.
+- Check that the Bluetooth adapter or proxy supports active connections.
+- Open the integration manually and select the device from the list, or enter its MAC address/UUID.
+- Look for the `wl1001_*` name or the `000000ff-...` service UUID in Bluetooth advertisements.
+
+### The integration connects but no values appear
+
+- Download diagnostics and check `parser.stats`, `packets.unknown_identifiers`, and the last packet time.
+- Some devices advertise the service but require a vendor-specific start command. This integration intentionally does not send unknown write commands.
+- Enable debug logging for `custom_components.bsl_bt_local` and inspect the notification logs.
+
+### Values stop updating
+
+- Verify the Bluetooth connection binary sensor.
+- Move the logger closer to the adapter or proxy.
+- Restart the integration or Home Assistant.
+- Check for Bluetooth adapter errors in the Home Assistant logs.
+
+## Privacy
+
+All processing is local. The integration does not contact any cloud service and does not require an account. Bluetooth addresses and packet data are only used locally and are included in user-initiated diagnostics.
+
+## Development
+
+```bash
+py -3.11 -m pip install pytest
+py -3.11 -m pytest
+```
+
+The parser and state modules are deliberately free of Home Assistant imports so they can be tested without a running Home Assistant instance.
+
+## Disclaimer
+
+This is an independent community project. It is not affiliated with or endorsed by BSL BATT. Battery behavior and BLE payload formats may differ between firmware versions. Use at your own risk.
+
+## License
+
+MIT
+
+---
+
+# BSL-BT Local (Українська)
+
+Локальна інтеграція Home Assistant для акумуляторів BSL B-LFP48 з Bluetooth-логером WL1001-WB-GPS. Інтеграція підключається до логера напряму через BLE, підписується на JSON-повідомлення та показує дані акумулятора без хмарних сервісів.
+
+Інтеграція працює лише на читання: вона не надсилає команди керування чи налаштування.
+
+## Можливості
+
+- Автоматичне виявлення за UUID сервісу даних BSL (`000000ff-...`) та локальним ім'ям `wl1001_*`.
+- Резервний вибір виявленого пристрою або ручне введення Bluetooth-адреси.
+- Одне постійне BLE-з'єднання на логер з автоматичним перепідключенням та експоненційною затримкою.
+- Складання фрагментованих і послідовних JSON-повідомлень, відсіювання дублікатів.
+- Сенсори акумулятора, комірок, температур, MOS, аварій і стану з'єднання.
+- Діагностика зі статистикою парсера та сирими даними пакетів.
+- Англійська та українська локалізації.
+
+## Вимоги
+
+- Home Assistant 2024.8 або новіший.
+- Робочий Bluetooth-адаптер, Bluetooth-проксі або віддалений адаптер із підтримкою активних підключень.
+- Увімкнений логер у зоні дії Bluetooth.
+- Home Assistant має мати можливість встановлювати вихідне BLE-з'єднання. Лише пасивні рекламні пакети не підходять.
+
+## Встановлення
+
+### HACS
+
+1. Відкрийте HACS, розділ **Інтеграції**, меню з трьома крапками → **Custom repositories**.
+2. Додайте `https://github.com/mkushnirenko/bsl-bt_local` з категорією **Integration**.
+3. Встановіть **BSL-BT Local** і перезапустіть Home Assistant.
+4. Перейдіть у **Налаштування → Пристрої та служби → Додати інтеграцію** і знайдіть **BSL-BT Local**.
+
+### Вручну
+
+Скопіюйте теку `custom_components/bsl_bt_local` у `config/custom_components/` вашого Home Assistant і перезапустіть Home Assistant.
+
+Домен і тека інтеграції мають бути саме `bsl_bt_local`, оскільки дефіси в доменах Home Assistant недопустимі. Сам репозиторій називається `bsl-bt_local`.
+
+## Налаштування
+
+Зазвичай логер виявляється автоматично, і достатньо підтвердити додавання.
+
+Якщо автоматичне виявлення не спрацювало, відкрийте інтеграцію вручну та:
+
+- виберіть логер зі списку доступних для підключення Bluetooth-пристроїв, або
+- введіть його MAC-адресу чи UUID.
+
+Перед створенням запису інтеграція перевіряє, чи пристрій надає очікуваний сервіс і характеристику даних BSL.
+
+## Сутності
+
+### Сенсори
+
+| Сутність | Одиниця | Примітки |
+| --- | --- | --- |
+| Заряд акумулятора (SOC) | % | `RackSOC` |
+| Стан здоров'я акумулятора (SOH) | % | `RackSOH` |
+| Напруга акумулятора | В | `RackTotalVoltage` |
+| Струм акумулятора | А | Додатний = заряджання, від'ємний = розряджання |
+| Потужність акумулятора | Вт | Напруга × струм, зі знаком |
+| Залишкова ємність | А·год | `remain_capacity` |
+| Повна ємність | А·год | `capacity` |
+| Температура плати BMS | °C | `boardTemp` |
+| Температура навколишнього середовища | °C | `envTemp` |
+| Напруга комірок 1-16 | В | `V1`-`V16`, перерахунок з мВ |
+| Мінімальна напруга комірки | В | Найнижча комірка |
+| Максимальна напруга комірки | В | Найвища комірка |
+| Різниця напруг комірок | мВ | Максимум мінус мінімум |
+| Індекс комірки з мінімальною напругою | - | Діагностика |
+| Індекс комірки з максимальною напругою | - | Діагностика |
+| Температура T1-T4 | °C | `T1`-`T4` |
+| Код несправності | - | Діагностика, сире значення `fault` |
+| Стан захисту | - | Діагностика, сире значення |
+| Стан балансування | - | Діагностика, сире значення |
+| Останні дані отримано | час | Діагностика |
+
+### Бінарні сенсори
+
+| Сутність | Примітки |
+| --- | --- |
+| Bluetooth-з'єднання | Завжди доступна, показує стан BLE-з'єднання |
+| MOS заряду | Діагностика; сире значення `chargeSw` в атрибутах |
+| MOS розряду | Діагностика; сире значення `dischargeSw` в атрибутах |
+
+## Семантика даних і обмеження
+
+- `Current` вважається додатним під час заряджання та від'ємним під час розряджання.
+- Відсотки передаються без перерахунку.
+- Напруги комірок перераховуються з мілівольт у вольти.
+- Різниця напруг комірок показується в мілівольтах для збереження точності.
+- Значення `chargeSw` і `dischargeSw` відображаються як `1 = увімкнено`, `0 = вимкнено`. Точна полярність ще потребує перевірки на реальному пристрої.
+- `fault` показується як сире ціле число та список встановлених бітів. Значення окремих бітів не трактується без підтвердження.
+- `protection`, `balance` та `EquilibriumState` показуються як сирі значення.
+- GPS з `LocationReport` розбирається для діагностики, але не виноситься в сенсори.
+- Невідомі ідентифікатори пакетів підраховуються та показуються в атрибутах останнього пакета й діагностиці.
+
+Інтеграція не припускає, що для запуску повідомлень потрібна команда запису. Якщо конкретний логер вимагає рукостискання, значення просто не з'являться, а з'єднання залишиться доступним для подальшого аналізу.
+
+## Діагностика проблем
+
+### Пристрій не виявляється
+
+- Переконайтеся, що логер увімкнений і в зоні дії.
+- Перевірте, чи Bluetooth-адаптер або проксі підтримує активні підключення.
+- Відкрийте інтеграцію вручну та виберіть пристрій зі списку або введіть MAC-адресу/UUID.
+- Шукайте ім'я `wl1001_*` або UUID сервісу `000000ff-...` у Bluetooth-рекламі.
+
+### Інтеграція підключається, але значень немає
+
+- Завантажте діагностику та перевірте `parser.stats`, `packets.unknown_identifiers` і час останнього пакета.
+- Деякі пристрої рекламують сервіс, але потребують спеціальної команди запуску. Інтеграція навмисно не надсилає невідомі команди запису.
+- Увімкніть debug-логування для `custom_components.bsl_bt_local`.
+
+### Значення перестали оновлюватися
+
+- Перевірте бінарний сенсор Bluetooth-з'єднання.
+- Наблизьте логер до адаптера або проксі.
+- Перезапустіть інтеграцію або Home Assistant.
+- Перевірте логи Home Assistant щодо помилок Bluetooth-адаптера.
+
+## Приватність
+
+Уся обробка відбувається локально. Інтеграція не звертається до хмарних сервісів і не потребує облікового запису. Bluetooth-адреси та дані пакетів використовуються лише локально і потрапляють у діагностику, яку користувач завантажує вручну.
+
+## Розробка
+
+```bash
+py -3.11 -m pip install pytest
+py -3.11 -m pytest
+```
+
+Модулі парсера та стану не залежать від Home Assistant, тому тестуються без запущеного Home Assistant.
+
+## Відмова від відповідальності
+
+Це незалежний community-проєкт. Він не пов'язаний з BSL BATT і не схвалений нею. Поведінка акумулятора та формат BLE-пакетів можуть відрізнятися між версіями прошивки. Використовуйте на власний розсуд.
+
+## Ліцензія
+
+MIT

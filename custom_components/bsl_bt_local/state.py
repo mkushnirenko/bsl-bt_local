@@ -1,0 +1,376 @@
+"""State model and JSON packet handling for BSL battery loggers."""
+
+from __future__ import annotations
+
+import re
+from collections import Counter
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from typing import Any
+
+from .const import (
+    GATEWAY_SERIAL_KEYS,
+    IDENTIFIER_ALARM,
+    IDENTIFIER_CELL_VOLTAGE,
+    IDENTIFIER_LOCATION,
+    IDENTIFIER_MOS_STATUS,
+    IDENTIFIER_RACK_INFORMATION,
+    IDENTIFIER_TEMPERATURE,
+    KNOWN_IDENTIFIERS,
+    MAX_UNKNOWN_IDENTIFIERS,
+    RACK_KEYS,
+)
+from .parser import ParsedPacket
+
+CELL_KEY_RE = re.compile(r"^V(\d+)$", re.IGNORECASE)
+TEMPERATURE_KEY_RE = re.compile(r"^T(\d+)$", re.IGNORECASE)
+IGNORED_PACKET_KEYS = frozenset({"identifier", "unix_time"})
+
+
+@dataclass(slots=True)
+class IngestResult:
+    """Result of ingesting one packet."""
+
+    accepted: bool
+    changed: bool = True
+    identifier: str = ""
+
+
+def _lookup(values: dict[str, Any], key: str) -> Any:
+    if key in values:
+        return values[key]
+    lowered = key.lower()
+    for candidate, value in values.items():
+        if candidate.lower() == lowered:
+            return value
+    return None
+
+
+def _as_float(value: Any) -> float | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    if isinstance(value, str):
+        text = value.strip()
+        if not text:
+            return None
+        try:
+            return float(text)
+        except ValueError:
+            return None
+    return None
+
+
+def _as_int(value: Any) -> int | None:
+    number = _as_float(value)
+    if number is None or not number.is_integer():
+        return None
+    return int(number)
+
+
+def _as_switch(value: Any) -> bool | None:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        if value == 1:
+            return True
+        if value == 0:
+            return False
+        return None
+    if isinstance(value, str):
+        text = value.strip().lower()
+        if text in {"1", "true", "on", "yes"}:
+            return True
+        if text in {"0", "false", "off", "no"}:
+            return False
+    return None
+
+
+def _scalar(value: Any) -> str | int | float | None:
+    if isinstance(value, bool):
+        return str(value)
+    if isinstance(value, (int, float, str)):
+        return value
+    return None
+
+
+def bit_positions(value: int) -> list[int]:
+    """Return set bit positions for a non-negative bitmask."""
+    if value < 0:
+        return []
+    return [bit for bit in range(value.bit_length()) if value & (1 << bit)]
+
+
+def _to_datetime(timestamp: float) -> datetime:
+    if timestamp > 100_000_000_000:
+        timestamp /= 1000
+    try:
+        return datetime.fromtimestamp(timestamp, tz=UTC)
+    except (OverflowError, OSError, ValueError):
+        return datetime.now(UTC)
+
+
+@dataclass(slots=True)
+class BSLState:
+    """Latest merged state collected from BSL JSON packets."""
+
+    packet_count: int = 0
+    unknown_packet_count: int = 0
+    first_packet_at: datetime | None = None
+    last_packet_at: datetime | None = None
+    last_identifier: str | None = None
+    gateway_serial: str | None = None
+    rack: dict[str, float] = field(default_factory=dict)
+    cells_mv: dict[int, int] = field(default_factory=dict)
+    temperatures_c: dict[int, float] = field(default_factory=dict)
+    mos: dict[str, Any] = field(default_factory=dict)
+    alarm: dict[str, Any] = field(default_factory=dict)
+    location: dict[str, Any] = field(default_factory=dict)
+    packet_identifiers: Counter[str] = field(default_factory=Counter)
+    unknown_identifiers: Counter[str] = field(default_factory=Counter)
+
+    def ingest(self, packet: ParsedPacket) -> IngestResult:
+        """Merge one parsed packet into the state."""
+        identifier = packet.identifier
+        values = packet.values
+        packet_time = _to_datetime(packet.timestamp)
+
+        self.packet_count += 1
+        self.last_packet_at = packet_time
+        self.last_identifier = identifier
+        if self.first_packet_at is None:
+            self.first_packet_at = packet_time
+
+        serial = self._extract_serial(values)
+        if serial is not None:
+            self.gateway_serial = serial
+
+        if identifier not in KNOWN_IDENTIFIERS:
+            self.unknown_packet_count += 1
+            self.unknown_identifiers[identifier] += 1
+            self._trim_unknown_identifiers()
+            return IngestResult(accepted=True, identifier=identifier)
+
+        self.packet_identifiers[identifier] += 1
+
+        if identifier == IDENTIFIER_RACK_INFORMATION:
+            self._ingest_rack(values)
+        elif identifier == IDENTIFIER_CELL_VOLTAGE:
+            self._ingest_cell_voltages(values)
+        elif identifier == IDENTIFIER_TEMPERATURE:
+            self._ingest_temperatures(values)
+        elif identifier == IDENTIFIER_MOS_STATUS:
+            self._ingest_mos(values)
+        elif identifier == IDENTIFIER_ALARM:
+            self._ingest_alarm(values)
+        elif identifier == IDENTIFIER_LOCATION:
+            self._ingest_location(values)
+
+        return IngestResult(accepted=True, identifier=identifier)
+
+    def _extract_serial(self, values: dict[str, Any]) -> str | None:
+        for key in GATEWAY_SERIAL_KEYS:
+            raw = _lookup(values, key)
+            if isinstance(raw, str) and raw.strip():
+                return raw.strip()
+            if isinstance(raw, int) and not isinstance(raw, bool):
+                return str(raw)
+        return None
+
+    def _ingest_rack(self, values: dict[str, Any]) -> None:
+        for key in RACK_KEYS:
+            number = _as_float(_lookup(values, key))
+            if number is not None:
+                self.rack[key] = number
+
+    def _ingest_cell_voltages(self, values: dict[str, Any]) -> None:
+        for key, raw in values.items():
+            match = CELL_KEY_RE.fullmatch(key)
+            if match is None:
+                continue
+            index = int(match.group(1))
+            millivolts = _as_int(raw)
+            if index > 0 and millivolts is not None and 0 < millivolts <= 100_000:
+                self.cells_mv[index] = millivolts
+
+    def _ingest_temperatures(self, values: dict[str, Any]) -> None:
+        for key, raw in values.items():
+            match = TEMPERATURE_KEY_RE.fullmatch(key)
+            if match is None:
+                continue
+            index = int(match.group(1))
+            temperature = _as_float(raw)
+            if index > 0 and temperature is not None and -100 <= temperature <= 200:
+                self.temperatures_c[index] = temperature
+
+    def _ingest_mos(self, values: dict[str, Any]) -> None:
+        for key in ("chargeSw", "dischargeSw"):
+            raw = _lookup(values, key)
+            if raw is not None:
+                self.mos[key] = raw
+
+    def _ingest_alarm(self, values: dict[str, Any]) -> None:
+        self.alarm.update(
+            {key: value for key, value in values.items() if key not in IGNORED_PACKET_KEYS}
+        )
+
+    def _ingest_location(self, values: dict[str, Any]) -> None:
+        self.location.update(
+            {key: value for key, value in values.items() if key not in IGNORED_PACKET_KEYS}
+        )
+
+    def _trim_unknown_identifiers(self) -> None:
+        if len(self.unknown_identifiers) <= MAX_UNKNOWN_IDENTIFIERS:
+            return
+        for key, _ in self.unknown_identifiers.most_common()[MAX_UNKNOWN_IDENTIFIERS:]:
+            del self.unknown_identifiers[key]
+
+    def _rack_value(self, key: str) -> float | None:
+        return self.rack.get(key)
+
+    @property
+    def current_a(self) -> float | None:
+        return self._rack_value("Current")
+
+    @property
+    def voltage_v(self) -> float | None:
+        return self._rack_value("RackTotalVoltage")
+
+    @property
+    def soc(self) -> float | None:
+        return self._rack_value("RackSOC")
+
+    @property
+    def soh(self) -> float | None:
+        return self._rack_value("RackSOH")
+
+    @property
+    def remaining_capacity_ah(self) -> float | None:
+        return self._rack_value("remain_capacity")
+
+    @property
+    def full_capacity_ah(self) -> float | None:
+        return self._rack_value("capacity")
+
+    @property
+    def board_temperature_c(self) -> float | None:
+        return self._rack_value("boardTemp")
+
+    @property
+    def environment_temperature_c(self) -> float | None:
+        return self._rack_value("envTemp")
+
+    @property
+    def power_w(self) -> float | None:
+        voltage = self.voltage_v
+        current = self.current_a
+        if voltage is None or current is None:
+            return None
+        return voltage * current
+
+    @property
+    def power_direction(self) -> str | None:
+        power = self.power_w
+        if power is None:
+            return None
+        if power > 0:
+            return "charging"
+        if power < 0:
+            return "discharging"
+        return "idle"
+
+    def cell_voltage_mv(self, index: int) -> int | None:
+        return self.cells_mv.get(index)
+
+    def cell_voltage_v(self, index: int) -> float | None:
+        millivolts = self.cells_mv.get(index)
+        if millivolts is None:
+            return None
+        return millivolts / 1000
+
+    @property
+    def min_cell_voltage_mv(self) -> int | None:
+        if not self.cells_mv:
+            return None
+        return min(self.cells_mv.values())
+
+    @property
+    def max_cell_voltage_mv(self) -> int | None:
+        if not self.cells_mv:
+            return None
+        return max(self.cells_mv.values())
+
+    @property
+    def min_cell_voltage_v(self) -> float | None:
+        millivolts = self.min_cell_voltage_mv
+        return None if millivolts is None else millivolts / 1000
+
+    @property
+    def max_cell_voltage_v(self) -> float | None:
+        millivolts = self.max_cell_voltage_mv
+        return None if millivolts is None else millivolts / 1000
+
+    @property
+    def cell_voltage_delta_mv(self) -> int | None:
+        minimum = self.min_cell_voltage_mv
+        maximum = self.max_cell_voltage_mv
+        if minimum is None or maximum is None:
+            return None
+        return maximum - minimum
+
+    @property
+    def min_cell_index(self) -> int | None:
+        if not self.cells_mv:
+            return None
+        return min(self.cells_mv, key=lambda index: (self.cells_mv[index], index))
+
+    @property
+    def max_cell_index(self) -> int | None:
+        if not self.cells_mv:
+            return None
+        return max(self.cells_mv, key=lambda index: (self.cells_mv[index], -index))
+
+    def temperature_c(self, index: int) -> float | None:
+        return self.temperatures_c.get(index)
+
+    @property
+    def charge_mos(self) -> bool | None:
+        return _as_switch(self.mos.get("chargeSw"))
+
+    @property
+    def discharge_mos(self) -> bool | None:
+        return _as_switch(self.mos.get("dischargeSw"))
+
+    @property
+    def fault(self) -> int | None:
+        return _as_int(_lookup(self.alarm, "fault"))
+
+    @property
+    def fault_bits(self) -> list[int]:
+        fault = self.fault
+        return [] if fault is None else bit_positions(fault)
+
+    @property
+    def protection(self) -> str | int | float | None:
+        return _scalar(self.protection_raw)
+
+    @property
+    def protection_raw(self) -> Any:
+        return _lookup(self.alarm, "protection")
+
+    @property
+    def balance(self) -> str | int | float | None:
+        return _scalar(self.balance_raw)
+
+    @property
+    def balance_raw(self) -> Any:
+        return _lookup(self.alarm, "balance")
+
+    @property
+    def equilibrium_state(self) -> str | int | float | None:
+        return _scalar(self.equilibrium_raw)
+
+    @property
+    def equilibrium_raw(self) -> Any:
+        return _lookup(self.alarm, "EquilibriumState")
