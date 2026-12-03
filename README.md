@@ -8,6 +8,8 @@ The integration is read-only: it never sends configuration or control commands t
 [![Open HACS repository on My Home Assistant](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=mkushnirenko&repository=bsl-bt_local&category=integration)
 [![Add integration to My Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=bsl_bt_local)
 
+> Independent community project, not affiliated with or endorsed by BSL BATT. All trademarks belong to their respective owners. Use at your own risk.
+
 ## Features
 
 - Automatic Bluetooth discovery by the BSL data service UUID (`000000ff-...`) and by the `wl1001_*` local name.
@@ -163,6 +165,8 @@ MIT
 [![Open Marketplace repository on My Home Assistant](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=mkushnirenko&repository=bsl-bt_local&category=integration)
 [![Open HACS repository on My Home Assistant](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=mkushnirenko&repository=bsl-bt_local&category=integration)
 [![Add integration to My Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=bsl_bt_local)
+
+> Незалежний проєкт спільноти, не пов’язаний із BSL BATT і не підтриманий нею. Усі торгові марки належать їхнім власникам. Використовуйте на власний ризик.
 
 ## Можливості
 
