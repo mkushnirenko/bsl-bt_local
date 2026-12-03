@@ -1,7 +1,6 @@
 {
   "domain": "bsl_bt_local",
   "name": "BSL-BT Local",
-  "categories": ["energy.solar_batteries"],
   "bluetooth": [
     {
       "connectable": true,
@@ -16,6 +15,7 @@
       "local_name": "wl1001_*"
     }
   ],
+  "categories": ["energy.solar_batteries"],
   "codeowners": ["@mkushnirenko"],
   "config_flow": true,
   "dependencies": ["bluetooth", "bluetooth_adapters"],
