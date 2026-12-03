@@ -4,6 +4,10 @@ Local Home Assistant integration for BSL B-LFP48 batteries equipped with a WL100
 
 The integration is read-only: it never sends configuration or control commands to the battery.
 
+[![Open Marketplace repository on My Home Assistant](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=mkushnirenko&repository=bsl-bt_local&category=integration)
+[![Open HACS repository on My Home Assistant](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=mkushnirenko&repository=bsl-bt_local&category=integration)
+[![Add integration to My Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=bsl_bt_local)
+
 ## Features
 
 - Automatic Bluetooth discovery by the BSL data service UUID (`000000ff-...`) and by the `wl1001_*` local name.
@@ -23,7 +27,14 @@ The integration is read-only: it never sends configuration or control commands t
 
 ## Installation
 
-### HACS
+### Marketplace (Home Assistant 2026.11 and newer)
+
+1. Go to **Settings → Marketplace**.
+2. Select **Add from link** and enter `mkushnirenko/bsl-bt_local`.
+3. Open the repository in the list and select **Install**.
+4. Go to **Settings → Devices & services → Add integration** and search for **BSL-BT Local**.
+
+### HACS (Home Assistant 2026.10 and older)
 
 1. Open HACS, choose **Integrations**, then the three-dot menu and **Custom repositories**.
 2. Add `https://github.com/mkushnirenko/bsl-bt_local` with category **Integration**.
@@ -149,6 +160,10 @@ MIT
 
 Інтеграція працює лише на читання: вона не надсилає команди керування чи налаштування.
 
+[![Open Marketplace repository on My Home Assistant](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=mkushnirenko&repository=bsl-bt_local&category=integration)
+[![Open HACS repository on My Home Assistant](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=mkushnirenko&repository=bsl-bt_local&category=integration)
+[![Add integration to My Home Assistant](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=bsl_bt_local)
+
 ## Можливості
 
 - Автоматичне виявлення за UUID сервісу даних BSL (`000000ff-...`) та локальним ім'ям `wl1001_*`.
@@ -168,7 +183,14 @@ MIT
 
 ## Встановлення
 
-### HACS
+### Marketplace (Home Assistant 2026.11 і новіші)
+
+1. Перейдіть у **Налаштування → Marketplace**.
+2. Виберіть **Add from link** і введіть `mkushnirenko/bsl-bt_local`.
+3. Відкрийте репозиторій у списку та виберіть **Install**.
+4. Перейдіть у **Налаштування → Пристрої та служби → Додати інтеграцію** і знайдіть **BSL-BT Local**.
+
+### HACS (Home Assistant 2026.10 і старіші)
 
 1. Відкрийте HACS, розділ **Інтеграції**, меню з трьома крапками → **Custom repositories**.
 2. Додайте `https://github.com/mkushnirenko/bsl-bt_local` з категорією **Integration**.
