@@ -173,11 +173,11 @@ def test_info_packets_are_extracted_and_counted_as_known() -> None:
     state = BSLState()
     state.ingest(make_packet("get_pack_sn", 1760000020, pack_sn="PACK123"))
     state.ingest(make_packet("get_version", 1760000021, version="V1.2", gw_sn="GW"))
-    state.ingest(make_packet("get_inverter_protocol", 1760000022, protocol=["Growatt", "v2"]))
+    state.ingest(make_packet("get_inverter_protocol", 1760000022, protocol="Growatt"))
 
     assert state.pack_serial == "PACK123"
     assert state.firmware_version == "V1.2"
-    assert state.inverter_protocol == "Growatt, v2"
+    assert not hasattr(state, "inverter_protocol")
     assert state.unknown_packet_count == 0
     assert set(state.raw_payloads) == {"get_pack_sn", "get_version", "get_inverter_protocol"}
 

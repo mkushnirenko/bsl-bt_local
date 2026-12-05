@@ -26,7 +26,7 @@ class BSLDeviceEntity(CoordinatorEntity[BSLDataUpdateCoordinator]):
             manufacturer=MANUFACTURER,
             model=MODEL,
             name=self.coordinator.device_name,
-            serial_number=self.coordinator.state.gateway_serial,
+            serial_number=self.coordinator.state.pack_serial,
             sw_version=self.coordinator.state.firmware_version,
         )
 

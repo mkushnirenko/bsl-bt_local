@@ -3,9 +3,11 @@
 ## 0.2.0
 
 - Balance state is now an enum sensor (`idle` / `balancing`); the raw value stays in the `raw_value` attribute together with `equilibrium_state`.
-- New diagnostic binary sensors for the alarm packet flags: connection line, harness, temperature communication, heating, temperature sensor and fan faults, temperature warning, high voltage lock, relay, fan and balancing active.
-- `get_pack_sn`, `get_version` and `get_inverter_protocol` packets are now parsed into pack serial number, firmware version and inverter protocol sensors. The firmware version is also shown on the device page. The reply format is not confirmed on hardware, so extraction is best effort.
+- New diagnostic binary sensors for the alarm packet flags: temperature warning, high voltage lock and balancing active.
+- `get_pack_sn` and `get_version` packets are now parsed into pack serial number and firmware version sensors. The reply format is not confirmed on hardware, so extraction is best effort.
+- The device page now describes the battery: model `B-LFP48`, serial number from the pack serial and firmware version from the battery. The logger serial is still available in the last data attributes and diagnostics.
 - Diagnostics now include the raw payloads of device information and unknown packets.
+- Added an integration icon.
 
 ### Fixes
 

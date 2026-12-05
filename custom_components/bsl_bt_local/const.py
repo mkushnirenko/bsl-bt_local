@@ -6,7 +6,7 @@ from datetime import timedelta
 
 DOMAIN = "bsl_bt_local"
 MANUFACTURER = "BSL BATT"
-MODEL = "WL1001 Battery Logger"
+MODEL = "B-LFP48"
 DEFAULT_NAME = "BSL Battery Logger"
 
 CONF_ADDRESS = "address"
@@ -61,17 +61,9 @@ MAX_RAW_PAYLOAD_CHARS = 2000
 
 # Alarm packet flags exposed as binary sensors (raw non-zero = on).
 ALARM_FLAG_KEYS = (
-    "ConnectLineFault",
-    "HarnessFault",
-    "TempComm",
-    "RelayState",
     "HighVolLock",
     "EquilibriumState",
-    "FanState",
-    "HeatingFault",
     "TempWarning",
-    "TempSensorFault",
-    "FanFault",
 )
 
 RACK_KEYS = (

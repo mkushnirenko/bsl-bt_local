@@ -42,34 +42,14 @@ def _discharge_mos_attributes(
     return {"raw_value": coordinator.state.mos.get("dischargeSw")}
 
 
-_PROBLEM_FLAGS = frozenset(
-    {
-        "ConnectLineFault",
-        "HarnessFault",
-        "TempComm",
-        "HeatingFault",
-        "TempWarning",
-        "TempSensorFault",
-        "FanFault",
-        "HighVolLock",
-    }
-)
-_RUNNING_FLAGS = frozenset({"FanState"})
-_FLAG_ICONS = {
-    "RelayState": "mdi:electric-switch",
-    "EquilibriumState": "mdi:scale-balance",
-}
+_PROBLEM_FLAGS = frozenset({"TempWarning", "HighVolLock"})
+_FLAG_ICONS = {"EquilibriumState": "mdi:scale-balance"}
 
 
 def _flag_descriptions() -> tuple[BSLBinarySensorEntityDescription, ...]:
     descriptions: list[BSLBinarySensorEntityDescription] = []
     for flag in ALARM_FLAG_KEYS:
-        if flag in _PROBLEM_FLAGS:
-            device_class = BinarySensorDeviceClass.PROBLEM
-        elif flag in _RUNNING_FLAGS:
-            device_class = BinarySensorDeviceClass.RUNNING
-        else:
-            device_class = None
+        device_class = BinarySensorDeviceClass.PROBLEM if flag in _PROBLEM_FLAGS else None
         descriptions.append(
             BSLBinarySensorEntityDescription(
                 key=f"flag_{flag.lower()}",

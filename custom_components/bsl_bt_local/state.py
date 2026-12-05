@@ -48,8 +48,11 @@ INFO_PAYLOAD_KEYS: dict[str, tuple[str, ...]] = {
         "data",
         "result",
     ),
-    IDENTIFIER_INVERTER_PROTOCOL: ("inverter_protocol", "protocol", "value", "data", "result"),
 }
+
+# Packets whose raw payload is kept for diagnostics. The inverter protocol reply is
+# stored but not exposed as an entity.
+RAW_PAYLOAD_IDENTIFIERS = frozenset(INFO_PAYLOAD_KEYS) | {IDENTIFIER_INVERTER_PROTOCOL}
 
 
 @dataclass(slots=True)
@@ -183,7 +186,6 @@ class BSLState:
     location: dict[str, Any] = field(default_factory=dict)
     pack_serial: str | None = None
     firmware_version: str | None = None
-    inverter_protocol: str | None = None
     raw_payloads: dict[str, dict[str, Any]] = field(default_factory=dict)
     packet_identifiers: Counter[str] = field(default_factory=Counter)
     unknown_identifiers: Counter[str] = field(default_factory=Counter)
@@ -204,7 +206,7 @@ class BSLState:
         if serial is not None:
             self.gateway_serial = serial
 
-        if identifier in INFO_PAYLOAD_KEYS or identifier not in KNOWN_IDENTIFIERS:
+        if identifier in RAW_PAYLOAD_IDENTIFIERS or identifier not in KNOWN_IDENTIFIERS:
             self._store_raw_payload(identifier, values)
 
         if identifier not in KNOWN_IDENTIFIERS:
@@ -297,10 +299,8 @@ class BSLState:
             return
         if identifier == IDENTIFIER_PACK_SN:
             self.pack_serial = text
-        elif identifier == IDENTIFIER_VERSION:
-            self.firmware_version = text
         else:
-            self.inverter_protocol = text
+            self.firmware_version = text
 
     def _trim_unknown_identifiers(self) -> None:
         if len(self.unknown_identifiers) <= MAX_UNKNOWN_IDENTIFIERS:
