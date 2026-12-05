@@ -62,6 +62,7 @@ class BSLDataUpdateCoordinator(DataUpdateCoordinator[BSLState]):
         self._backoff = MIN_RECONNECT_DELAY
         self._last_error: str | None = None
         self._serial_registered = False
+        self._registered_sw_version: str | None = None
 
     @property
     def connected(self) -> bool:
@@ -219,13 +220,16 @@ class BSLDataUpdateCoordinator(DataUpdateCoordinator[BSLState]):
             self.address,
             [packet.identifier for packet in packets],
         )
-        self._maybe_register_serial()
+        self._maybe_register_device_info()
         self.async_set_updated_data(self.state)
 
     @callback
-    def _maybe_register_serial(self) -> None:
+    def _maybe_register_device_info(self) -> None:
         serial = self.state.gateway_serial
-        if not serial or self._serial_registered:
+        sw_version = self.state.firmware_version
+        update_serial = bool(serial) and not self._serial_registered
+        update_version = sw_version is not None and sw_version != self._registered_sw_version
+        if not update_serial and not update_version:
             return
 
         registry = dr.async_get(self.hass)
@@ -233,5 +237,13 @@ class BSLDataUpdateCoordinator(DataUpdateCoordinator[BSLState]):
         if device is None:
             return
 
-        registry.async_update_device(device.id, serial_number=serial)
-        self._serial_registered = True
+        changes: dict[str, str] = {}
+        if update_serial and serial:
+            changes["serial_number"] = serial
+        if update_version and sw_version:
+            changes["sw_version"] = sw_version
+        registry.async_update_device(device.id, **changes)
+        if update_serial:
+            self._serial_registered = True
+        if update_version:
+            self._registered_sw_version = sw_version

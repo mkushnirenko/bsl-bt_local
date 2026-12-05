@@ -99,10 +99,23 @@
         "name": "Protection state"
       },
       "balance_state": {
-        "name": "Balance state"
+        "name": "Balance state",
+        "state": {
+          "idle": "Idle",
+          "balancing": "Balancing"
+        }
       },
       "last_packet": {
         "name": "Last data received"
+      },
+      "pack_serial": {
+        "name": "Pack serial number"
+      },
+      "firmware_version": {
+        "name": "Firmware version"
+      },
+      "inverter_protocol": {
+        "name": "Inverter protocol"
       }
     },
     "binary_sensor": {
@@ -114,6 +127,48 @@
       },
       "discharge_mos": {
         "name": "Discharge MOS"
+      },
+      "flag_connectlinefault": {
+        "name": "Connection line fault"
+      },
+      "flag_harnessfault": {
+        "name": "Harness fault"
+      },
+      "flag_tempcomm": {
+        "name": "Temperature communication fault"
+      },
+      "flag_relaystate": {
+        "name": "Relay"
+      },
+      "flag_ltc6803_3": {
+        "name": "LTC6803-3 chip"
+      },
+      "flag_ltc6803_4": {
+        "name": "LTC6803-4 chip"
+      },
+      "flag_ltc6803_5": {
+        "name": "LTC6803-5 chip"
+      },
+      "flag_highvollock": {
+        "name": "High voltage lock"
+      },
+      "flag_equilibriumstate": {
+        "name": "Balancing active"
+      },
+      "flag_fanstate": {
+        "name": "Fan"
+      },
+      "flag_heatingfault": {
+        "name": "Heating fault"
+      },
+      "flag_tempwarning": {
+        "name": "Temperature warning"
+      },
+      "flag_tempsensorfault": {
+        "name": "Temperature sensor fault"
+      },
+      "flag_fanfault": {
+        "name": "Fan fault"
       }
     }
   }

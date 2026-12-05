@@ -53,5 +53,9 @@ async def async_get_config_entry_diagnostics(
             "mos": dict(state.mos),
             "alarm": dict(state.alarm),
             "location_keys": sorted(state.location),
+            "pack_serial": state.pack_serial,
+            "firmware_version": state.firmware_version,
+            "inverter_protocol": state.inverter_protocol,
+            "raw_payloads": dict(state.raw_payloads),
         },
     }

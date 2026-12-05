@@ -143,3 +143,50 @@ def test_duplicate_rack_keys_are_case_insensitive() -> None:
     assert state.current_a == -5
     assert state.voltage_v == 51.2
     assert state.soc == 50
+
+
+def test_balancing_and_alarm_flags() -> None:
+    state = BSLState()
+    assert state.balancing is None
+    assert state.alarm_flag("FanFault") is None
+
+    state.ingest(
+        make_packet(
+            "RackAlarmRequest",
+            1760000010,
+            balance=0,
+            EquilibriumState=0,
+            FanFault=0,
+            RelayState=1,
+        )
+    )
+    assert state.balancing is False
+    assert state.alarm_flag("FanFault") is False
+    assert state.alarm_flag("RelayState") is True
+    assert state.alarm_flag("Missing") is None
+
+    state.ingest(make_packet("RackAlarmRequest", 1760000011, balance=5))
+    assert state.balancing is True
+
+
+def test_info_packets_are_extracted_and_counted_as_known() -> None:
+    state = BSLState()
+    state.ingest(make_packet("get_pack_sn", 1760000020, pack_sn="PACK123"))
+    state.ingest(make_packet("get_version", 1760000021, version="V1.2", gw_sn="GW"))
+    state.ingest(make_packet("get_inverter_protocol", 1760000022, protocol=["Growatt", "v2"]))
+
+    assert state.pack_serial == "PACK123"
+    assert state.firmware_version == "V1.2"
+    assert state.inverter_protocol == "Growatt, v2"
+    assert state.unknown_packet_count == 0
+    assert set(state.raw_payloads) == {"get_pack_sn", "get_version", "get_inverter_protocol"}
+
+
+def test_info_packet_single_unknown_key_fallback_and_empty() -> None:
+    state = BSLState()
+    state.ingest(make_packet("get_version", 1760000030, whatever="V9"))
+    assert state.firmware_version == "V9"
+
+    state.ingest(make_packet("get_pack_sn", 1760000031, a="x", b="y"))
+    assert state.pack_serial is None
+    assert state.raw_payloads["get_pack_sn"]["a"] == "x"

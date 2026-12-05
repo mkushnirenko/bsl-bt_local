@@ -16,6 +16,7 @@ from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
+from .const import ALARM_FLAG_KEYS
 from .coordinator import BSLDataUpdateCoordinator
 from .entity import BSLDeviceEntity
 
@@ -39,6 +40,52 @@ def _discharge_mos_attributes(
     coordinator: BSLDataUpdateCoordinator,
 ) -> dict[str, Any]:
     return {"raw_value": coordinator.state.mos.get("dischargeSw")}
+
+
+_PROBLEM_FLAGS = frozenset(
+    {
+        "ConnectLineFault",
+        "HarnessFault",
+        "TempComm",
+        "HeatingFault",
+        "TempWarning",
+        "TempSensorFault",
+        "FanFault",
+        "HighVolLock",
+    }
+)
+_RUNNING_FLAGS = frozenset({"FanState"})
+_DISABLED_BY_DEFAULT_FLAGS = frozenset({"LTC6803_3", "LTC6803_4", "LTC6803_5"})
+_FLAG_ICONS = {
+    "RelayState": "mdi:electric-switch",
+    "EquilibriumState": "mdi:scale-balance",
+    "LTC6803_3": "mdi:chip",
+    "LTC6803_4": "mdi:chip",
+    "LTC6803_5": "mdi:chip",
+}
+
+
+def _flag_descriptions() -> tuple[BSLBinarySensorEntityDescription, ...]:
+    descriptions: list[BSLBinarySensorEntityDescription] = []
+    for flag in ALARM_FLAG_KEYS:
+        if flag in _PROBLEM_FLAGS:
+            device_class = BinarySensorDeviceClass.PROBLEM
+        elif flag in _RUNNING_FLAGS:
+            device_class = BinarySensorDeviceClass.RUNNING
+        else:
+            device_class = None
+        descriptions.append(
+            BSLBinarySensorEntityDescription(
+                key=f"flag_{flag.lower()}",
+                translation_key=f"flag_{flag.lower()}",
+                device_class=device_class,
+                entity_category=EntityCategory.DIAGNOSTIC,
+                entity_registry_enabled_default=flag not in _DISABLED_BY_DEFAULT_FLAGS,
+                icon=_FLAG_ICONS.get(flag),
+                value_fn=lambda coordinator, key=flag: coordinator.state.alarm_flag(key),
+            )
+        )
+    return tuple(descriptions)
 
 
 BINARY_SENSOR_DESCRIPTIONS: tuple[BSLBinarySensorEntityDescription, ...] = (
@@ -66,6 +113,7 @@ BINARY_SENSOR_DESCRIPTIONS: tuple[BSLBinarySensorEntityDescription, ...] = (
         value_fn=lambda coordinator: coordinator.state.discharge_mos,
         attributes_fn=_discharge_mos_attributes,
     ),
+    *_flag_descriptions(),
 )
 
 

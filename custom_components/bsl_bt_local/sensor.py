@@ -52,7 +52,14 @@ def _protection_attributes(state: BSLState) -> dict[str, Any]:
 
 
 def _balance_attributes(state: BSLState) -> dict[str, Any]:
-    return {"raw_value": state.balance_raw}
+    return {"raw_value": state.balance_raw, "equilibrium_state": state.equilibrium_raw}
+
+
+def _balance_value(state: BSLState) -> str | None:
+    balancing = state.balancing
+    if balancing is None:
+        return None
+    return "balancing" if balancing else "idle"
 
 
 def _last_packet_attributes(state: BSLState) -> dict[str, Any]:
@@ -269,9 +276,32 @@ SENSOR_DESCRIPTIONS: tuple[BSLSensorEntityDescription, ...] = (
         key="balance_state",
         translation_key="balance_state",
         entity_category=EntityCategory.DIAGNOSTIC,
+        device_class=SensorDeviceClass.ENUM,
+        options=["idle", "balancing"],
         icon="mdi:scale-balance",
-        value_fn=lambda state: state.balance,
+        value_fn=_balance_value,
         attributes_fn=_balance_attributes,
+    ),
+    BSLSensorEntityDescription(
+        key="pack_serial",
+        translation_key="pack_serial",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        icon="mdi:barcode",
+        value_fn=lambda state: state.pack_serial,
+    ),
+    BSLSensorEntityDescription(
+        key="firmware_version",
+        translation_key="firmware_version",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        icon="mdi:chip",
+        value_fn=lambda state: state.firmware_version,
+    ),
+    BSLSensorEntityDescription(
+        key="inverter_protocol",
+        translation_key="inverter_protocol",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        icon="mdi:solar-power",
+        value_fn=lambda state: state.inverter_protocol,
     ),
     BSLSensorEntityDescription(
         key="last_packet",
