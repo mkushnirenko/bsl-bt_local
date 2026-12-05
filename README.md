@@ -84,7 +84,9 @@ The integration validates that the device exposes the expected BSL service and d
 | Temperature T1-T4 | °C | `T1`-`T4` |
 | Fault code | - | Diagnostic, raw `fault` value |
 | Protection state | - | Diagnostic, raw value |
-| Balance state | - | Diagnostic, raw value |
+| Balance state | - | Diagnostic, `idle` or `balancing`; raw `balance` and `EquilibriumState` values are attributes |
+| Pack serial number | - | Diagnostic, from the `get_pack_sn` reply |
+| Firmware version | - | Diagnostic, from the `get_version` reply; also shown on the device page |
 | Last data received | timestamp | Diagnostic |
 
 ### Binary sensors
@@ -94,6 +96,11 @@ The integration validates that the device exposes the expected BSL service and d
 | Bluetooth connection | Always available, shows the BLE link state |
 | Charge MOS | Diagnostic; raw `chargeSw` value is an attribute |
 | Discharge MOS | Diagnostic; raw `dischargeSw` value is an attribute |
+| Temperature warning | Diagnostic problem sensor from the alarm packet |
+| High voltage lock | Diagnostic problem sensor from the alarm packet |
+| Balancing active | Diagnostic; alarm packet `EquilibriumState` flag |
+
+The device page describes the battery: model `B-LFP48`, the pack serial number and the battery firmware version. The logger serial number is available in the attributes of **Last data received** and in diagnostics.
 
 Cell min/max index and fault/protection/balance entities are diagnostic. The 16 cell voltage entities are created even when fewer cells report data; missing cells remain unknown.
 
@@ -105,7 +112,8 @@ Cell min/max index and fault/protection/balance entities are diagnostic. The 16 
 - Cell voltage delta is exposed in millivolts to preserve integer precision.
 - The `mosStatus` values `chargeSw` and `dischargeSw` are mapped as `1 = on`, `0 = off`. The exact polarity still needs confirmation on real hardware.
 - The `fault` value is exposed as a raw integer and as a list of set bit positions. The meaning of individual bits is not claimed until it is confirmed for this logger.
-- `protection`, `balance` and `EquilibriumState` are exposed as raw values. Their semantics are firmware-dependent.
+- `protection` is exposed as a raw value. `balance` is shown as `balancing` when it is non-zero and `idle` otherwise; the meaning of non-zero values is not confirmed. `EquilibriumState` is exposed as a flag. Their semantics are firmware-dependent.
+- The pack serial number and firmware version come from the `get_pack_sn` and `get_version` replies. These packets arrive only about every 25 minutes, and the reply format is not confirmed on hardware, so the values can stay unknown for a while after a restart.
 - GPS data from `LocationReport` is parsed for diagnostics but is not exposed as sensors.
 - Unknown packet identifiers are counted and shown in the last-packet attributes and diagnostics rather than being treated as errors.
 
@@ -242,7 +250,9 @@ MIT
 | Температура T1-T4 | °C | `T1`-`T4` |
 | Код несправності | - | Діагностика, сире значення `fault` |
 | Стан захисту | - | Діагностика, сире значення |
-| Стан балансування | - | Діагностика, сире значення |
+| Стан балансування | - | Діагностика, `idle` або `balancing`; сирі значення `balance` і `EquilibriumState` в атрибутах |
+| Серійний номер батареї | - | Діагностика, з відповіді `get_pack_sn` |
+| Версія прошивки | - | Діагностика, з відповіді `get_version`; також показується на сторінці пристрою |
 | Останні дані отримано | час | Діагностика |
 
 ### Бінарні сенсори
@@ -252,6 +262,11 @@ MIT
 | Bluetooth-з'єднання | Завжди доступна, показує стан BLE-з'єднання |
 | MOS заряду | Діагностика; сире значення `chargeSw` в атрибутах |
 | MOS розряду | Діагностика; сире значення `dischargeSw` в атрибутах |
+| Попередження про температуру | Діагностичний сенсор проблеми з пакета аварій |
+| Блокування за високою напругою | Діагностичний сенсор проблеми з пакета аварій |
+| Балансування активне | Діагностика; прапорець `EquilibriumState` з пакета аварій |
+
+Сторінка пристрою описує батарею: модель `B-LFP48`, серійний номер батареї та версію прошивки батареї. Серійний номер логера доступний в атрибутах **Останні дані отримано** та в діагностиці.
 
 ## Семантика даних і обмеження
 
@@ -261,7 +276,8 @@ MIT
 - Різниця напруг комірок показується в мілівольтах для збереження точності.
 - Значення `chargeSw` і `dischargeSw` відображаються як `1 = увімкнено`, `0 = вимкнено`. Точна полярність ще потребує перевірки на реальному пристрої.
 - `fault` показується як сире ціле число та список встановлених бітів. Значення окремих бітів не трактується без підтвердження.
-- `protection`, `balance` та `EquilibriumState` показуються як сирі значення.
+- `protection` показується як сире значення. `balance` показується як `balancing`, якщо воно не нульове, і `idle` в іншому випадку; значення ненульових варіантів не підтверджене. `EquilibriumState` показується як прапорець.
+- Серійний номер і версія прошивки беруться з відповідей `get_pack_sn` і `get_version`. Ці пакети приходять приблизно раз на 25 хвилин, а формат відповіді не підтверджений на реальному пристрої, тому після перезапуску значення деякий час можуть бути невідомими.
 - GPS з `LocationReport` розбирається для діагностики, але не виноситься в сенсори.
 - Невідомі ідентифікатори пакетів підраховуються та показуються в атрибутах останнього пакета й діагностиці.
 

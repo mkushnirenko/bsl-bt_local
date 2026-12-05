@@ -1,6 +1,6 @@
 [project]
 name = "bsl-bt_local"
-version = "0.2.0"
+version = "0.2.1"
 description = "Home Assistant integration for BSL B-LFP48 batteries with WL1001 BLE loggers"
 requires-python = ">=3.11"
 license = { text = "MIT" }
