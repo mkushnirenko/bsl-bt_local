@@ -246,14 +246,14 @@ SENSOR_DESCRIPTIONS: tuple[BSLSensorEntityDescription, ...] = (
         key="min_cell_index",
         translation_key="min_cell_index",
         entity_category=EntityCategory.DIAGNOSTIC,
-        icon="mdi:numeric-1-circle-outline",
+        icon="mdi:arrow-down-circle-outline",
         value_fn=lambda state: state.min_cell_index,
     ),
     BSLSensorEntityDescription(
         key="max_cell_index",
         translation_key="max_cell_index",
         entity_category=EntityCategory.DIAGNOSTIC,
-        icon="mdi:numeric-16-circle-outline",
+        icon="mdi:arrow-up-circle-outline",
         value_fn=lambda state: state.max_cell_index,
     ),
     BSLSensorEntityDescription(
