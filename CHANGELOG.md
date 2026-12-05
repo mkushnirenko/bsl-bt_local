@@ -7,6 +7,10 @@
 - `get_pack_sn`, `get_version` and `get_inverter_protocol` packets are now parsed into pack serial number, firmware version and inverter protocol sensors. The firmware version is also shown on the device page. The reply format is not confirmed on hardware, so extraction is best effort.
 - Diagnostics now include the raw payloads of device information and unknown packets.
 
+### Fixes
+
+- The maximum cell index sensor had no icon because the icon does not exist in MDI. The minimum and maximum cell index sensors now use down/up arrow icons.
+
 ## 0.1.0
 
 - Initial HACS-ready custom integration.
