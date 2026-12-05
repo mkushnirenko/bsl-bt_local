@@ -113,9 +113,6 @@
       },
       "firmware_version": {
         "name": "Версія прошивки"
-      },
-      "inverter_protocol": {
-        "name": "Протокол інвертора"
       }
     },
     "binary_sensor": {
@@ -128,38 +125,14 @@
       "discharge_mos": {
         "name": "MOS розряду"
       },
-      "flag_connectlinefault": {
-        "name": "Несправність лінії зв'язку"
-      },
-      "flag_harnessfault": {
-        "name": "Несправність джгута"
-      },
-      "flag_tempcomm": {
-        "name": "Несправність зв'язку датчиків температури"
-      },
-      "flag_relaystate": {
-        "name": "Реле"
-      },
       "flag_highvollock": {
         "name": "Блокування за високою напругою"
       },
       "flag_equilibriumstate": {
         "name": "Балансування активне"
       },
-      "flag_fanstate": {
-        "name": "Вентилятор"
-      },
-      "flag_heatingfault": {
-        "name": "Несправність підігріву"
-      },
       "flag_tempwarning": {
         "name": "Попередження про температуру"
-      },
-      "flag_tempsensorfault": {
-        "name": "Несправність датчика температури"
-      },
-      "flag_fanfault": {
-        "name": "Несправність вентилятора"
       }
     }
   }

@@ -297,13 +297,6 @@ SENSOR_DESCRIPTIONS: tuple[BSLSensorEntityDescription, ...] = (
         value_fn=lambda state: state.firmware_version,
     ),
     BSLSensorEntityDescription(
-        key="inverter_protocol",
-        translation_key="inverter_protocol",
-        entity_category=EntityCategory.DIAGNOSTIC,
-        icon="mdi:solar-power",
-        value_fn=lambda state: state.inverter_protocol,
-    ),
-    BSLSensorEntityDescription(
         key="last_packet",
         translation_key="last_packet",
         device_class=SensorDeviceClass.TIMESTAMP,

@@ -113,9 +113,6 @@
       },
       "firmware_version": {
         "name": "Firmware version"
-      },
-      "inverter_protocol": {
-        "name": "Inverter protocol"
       }
     },
     "binary_sensor": {
@@ -128,38 +125,14 @@
       "discharge_mos": {
         "name": "Discharge MOS"
       },
-      "flag_connectlinefault": {
-        "name": "Connection line fault"
-      },
-      "flag_harnessfault": {
-        "name": "Harness fault"
-      },
-      "flag_tempcomm": {
-        "name": "Temperature communication fault"
-      },
-      "flag_relaystate": {
-        "name": "Relay"
-      },
       "flag_highvollock": {
         "name": "High voltage lock"
       },
       "flag_equilibriumstate": {
         "name": "Balancing active"
       },
-      "flag_fanstate": {
-        "name": "Fan"
-      },
-      "flag_heatingfault": {
-        "name": "Heating fault"
-      },
       "flag_tempwarning": {
         "name": "Temperature warning"
-      },
-      "flag_tempsensorfault": {
-        "name": "Temperature sensor fault"
-      },
-      "flag_fanfault": {
-        "name": "Fan fault"
       }
     }
   }
