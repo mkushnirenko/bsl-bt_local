@@ -39,6 +39,9 @@ IDENTIFIER_TEMPERATURE = "TempUpdate"
 IDENTIFIER_MOS_STATUS = "mosStatus"
 IDENTIFIER_ALARM = "RackAlarmRequest"
 IDENTIFIER_LOCATION = "LocationReport"
+IDENTIFIER_PACK_SN = "get_pack_sn"
+IDENTIFIER_VERSION = "get_version"
+IDENTIFIER_INVERTER_PROTOCOL = "get_inverter_protocol"
 
 KNOWN_IDENTIFIERS = frozenset(
     {
@@ -48,7 +51,30 @@ KNOWN_IDENTIFIERS = frozenset(
         IDENTIFIER_MOS_STATUS,
         IDENTIFIER_ALARM,
         IDENTIFIER_LOCATION,
+        IDENTIFIER_PACK_SN,
+        IDENTIFIER_VERSION,
+        IDENTIFIER_INVERTER_PROTOCOL,
     }
+)
+
+MAX_RAW_PAYLOAD_CHARS = 2000
+
+# Alarm packet flags exposed as binary sensors (raw non-zero = on).
+ALARM_FLAG_KEYS = (
+    "ConnectLineFault",
+    "HarnessFault",
+    "TempComm",
+    "RelayState",
+    "LTC6803_3",
+    "LTC6803_4",
+    "LTC6803_5",
+    "HighVolLock",
+    "EquilibriumState",
+    "FanState",
+    "HeatingFault",
+    "TempWarning",
+    "TempSensorFault",
+    "FanFault",
 )
 
 RACK_KEYS = (

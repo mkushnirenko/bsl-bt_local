@@ -27,6 +27,7 @@ class BSLDeviceEntity(CoordinatorEntity[BSLDataUpdateCoordinator]):
             model=MODEL,
             name=self.coordinator.device_name,
             serial_number=self.coordinator.state.gateway_serial,
+            sw_version=self.coordinator.state.firmware_version,
         )
 
     @property

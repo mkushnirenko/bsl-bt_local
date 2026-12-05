@@ -99,10 +99,23 @@
         "name": "Стан захисту"
       },
       "balance_state": {
-        "name": "Стан балансування"
+        "name": "Стан балансування",
+        "state": {
+          "idle": "Не балансується",
+          "balancing": "Балансується"
+        }
       },
       "last_packet": {
         "name": "Останні дані отримано"
+      },
+      "pack_serial": {
+        "name": "Серійний номер батареї"
+      },
+      "firmware_version": {
+        "name": "Версія прошивки"
+      },
+      "inverter_protocol": {
+        "name": "Протокол інвертора"
       }
     },
     "binary_sensor": {
@@ -114,6 +127,48 @@
       },
       "discharge_mos": {
         "name": "MOS розряду"
+      },
+      "flag_connectlinefault": {
+        "name": "Несправність лінії зв'язку"
+      },
+      "flag_harnessfault": {
+        "name": "Несправність джгута"
+      },
+      "flag_tempcomm": {
+        "name": "Несправність зв'язку датчиків температури"
+      },
+      "flag_relaystate": {
+        "name": "Реле"
+      },
+      "flag_ltc6803_3": {
+        "name": "Мікросхема LTC6803-3"
+      },
+      "flag_ltc6803_4": {
+        "name": "Мікросхема LTC6803-4"
+      },
+      "flag_ltc6803_5": {
+        "name": "Мікросхема LTC6803-5"
+      },
+      "flag_highvollock": {
+        "name": "Блокування за високою напругою"
+      },
+      "flag_equilibriumstate": {
+        "name": "Балансування активне"
+      },
+      "flag_fanstate": {
+        "name": "Вентилятор"
+      },
+      "flag_heatingfault": {
+        "name": "Несправність підігріву"
+      },
+      "flag_tempwarning": {
+        "name": "Попередження про температуру"
+      },
+      "flag_tempsensorfault": {
+        "name": "Несправність датчика температури"
+      },
+      "flag_fanfault": {
+        "name": "Несправність вентилятора"
       }
     }
   }

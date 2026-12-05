@@ -12,11 +12,15 @@ from .const import (
     GATEWAY_SERIAL_KEYS,
     IDENTIFIER_ALARM,
     IDENTIFIER_CELL_VOLTAGE,
+    IDENTIFIER_INVERTER_PROTOCOL,
     IDENTIFIER_LOCATION,
     IDENTIFIER_MOS_STATUS,
+    IDENTIFIER_PACK_SN,
     IDENTIFIER_RACK_INFORMATION,
     IDENTIFIER_TEMPERATURE,
+    IDENTIFIER_VERSION,
     KNOWN_IDENTIFIERS,
+    MAX_RAW_PAYLOAD_CHARS,
     MAX_UNKNOWN_IDENTIFIERS,
     RACK_KEYS,
 )
@@ -25,6 +29,27 @@ from .parser import ParsedPacket
 CELL_KEY_RE = re.compile(r"^V(\d+)$", re.IGNORECASE)
 TEMPERATURE_KEY_RE = re.compile(r"^T(\d+)$", re.IGNORECASE)
 IGNORED_PACKET_KEYS = frozenset({"identifier", "unix_time"})
+ENVELOPE_KEYS = frozenset(
+    {"identifier", "unix_time", "time", "data_type", "gw_sn", "mi", "model", "tags"}
+    | {key.lower() for key in GATEWAY_SERIAL_KEYS}
+)
+
+# Preferred payload keys for the device-information request packets. The exact
+# reply format has not been confirmed on hardware, so these are best effort.
+INFO_PAYLOAD_KEYS: dict[str, tuple[str, ...]] = {
+    IDENTIFIER_PACK_SN: ("pack_sn", "packsn", "pack_serial", "sn", "value", "data", "result"),
+    IDENTIFIER_VERSION: (
+        "version",
+        "sw_version",
+        "fw_version",
+        "firmware",
+        "ver",
+        "value",
+        "data",
+        "result",
+    ),
+    IDENTIFIER_INVERTER_PROTOCOL: ("inverter_protocol", "protocol", "value", "data", "result"),
+}
 
 
 @dataclass(slots=True)
@@ -95,6 +120,35 @@ def _scalar(value: Any) -> str | int | float | None:
     return None
 
 
+def _text_value(value: Any) -> str | None:
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, str):
+        text = value.strip()
+        return text or None
+    if isinstance(value, (int, float)):
+        return str(value)
+    if isinstance(value, list):
+        parts = [part for part in (_text_value(item) for item in value) if part]
+        return ", ".join(parts) or None
+    return None
+
+
+def _extract_info_text(identifier: str, values: dict[str, Any]) -> str | None:
+    """Extract a text value from a device-information packet."""
+    lowered = {key.lower(): value for key, value in values.items()}
+    for key in INFO_PAYLOAD_KEYS[identifier]:
+        text = _text_value(lowered.get(key))
+        if text is not None:
+            return text
+    remaining = [
+        text
+        for key, value in lowered.items()
+        if key not in ENVELOPE_KEYS and (text := _text_value(value)) is not None
+    ]
+    return remaining[0] if len(remaining) == 1 else None
+
+
 def bit_positions(value: int) -> list[int]:
     """Return set bit positions for a non-negative bitmask."""
     if value < 0:
@@ -127,6 +181,10 @@ class BSLState:
     mos: dict[str, Any] = field(default_factory=dict)
     alarm: dict[str, Any] = field(default_factory=dict)
     location: dict[str, Any] = field(default_factory=dict)
+    pack_serial: str | None = None
+    firmware_version: str | None = None
+    inverter_protocol: str | None = None
+    raw_payloads: dict[str, dict[str, Any]] = field(default_factory=dict)
     packet_identifiers: Counter[str] = field(default_factory=Counter)
     unknown_identifiers: Counter[str] = field(default_factory=Counter)
 
@@ -145,6 +203,9 @@ class BSLState:
         serial = self._extract_serial(values)
         if serial is not None:
             self.gateway_serial = serial
+
+        if identifier in INFO_PAYLOAD_KEYS or identifier not in KNOWN_IDENTIFIERS:
+            self._store_raw_payload(identifier, values)
 
         if identifier not in KNOWN_IDENTIFIERS:
             self.unknown_packet_count += 1
@@ -166,6 +227,8 @@ class BSLState:
             self._ingest_alarm(values)
         elif identifier == IDENTIFIER_LOCATION:
             self._ingest_location(values)
+        elif identifier in INFO_PAYLOAD_KEYS:
+            self._ingest_info(identifier, values)
 
         return IngestResult(accepted=True, identifier=identifier)
 
@@ -219,6 +282,25 @@ class BSLState:
         self.location.update(
             {key: value for key, value in values.items() if key not in IGNORED_PACKET_KEYS}
         )
+
+    def _store_raw_payload(self, identifier: str, values: dict[str, Any]) -> None:
+        if len(repr(values)) > MAX_RAW_PAYLOAD_CHARS:
+            self.raw_payloads[identifier] = {"truncated": True}
+        else:
+            self.raw_payloads[identifier] = dict(values)
+        while len(self.raw_payloads) > MAX_UNKNOWN_IDENTIFIERS:
+            del self.raw_payloads[next(iter(self.raw_payloads))]
+
+    def _ingest_info(self, identifier: str, values: dict[str, Any]) -> None:
+        text = _extract_info_text(identifier, values)
+        if text is None:
+            return
+        if identifier == IDENTIFIER_PACK_SN:
+            self.pack_serial = text
+        elif identifier == IDENTIFIER_VERSION:
+            self.firmware_version = text
+        else:
+            self.inverter_protocol = text
 
     def _trim_unknown_identifiers(self) -> None:
         if len(self.unknown_identifiers) <= MAX_UNKNOWN_IDENTIFIERS:
@@ -366,6 +448,21 @@ class BSLState:
     @property
     def balance_raw(self) -> Any:
         return _lookup(self.alarm, "balance")
+
+    @property
+    def balancing(self) -> bool | None:
+        """Return True when the raw balance value is non-zero."""
+        number = _as_float(self.balance_raw)
+        if number is None:
+            return None
+        return number != 0
+
+    def alarm_flag(self, key: str) -> bool | None:
+        """Return an alarm flag as a bool (non-zero = set)."""
+        number = _as_float(_lookup(self.alarm, key))
+        if number is None:
+            return None
+        return number != 0
 
     @property
     def equilibrium_state(self) -> str | int | float | None:
