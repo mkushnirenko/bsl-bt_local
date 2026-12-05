@@ -140,15 +140,6 @@
       "flag_relaystate": {
         "name": "Реле"
       },
-      "flag_ltc6803_3": {
-        "name": "Мікросхема LTC6803-3"
-      },
-      "flag_ltc6803_4": {
-        "name": "Мікросхема LTC6803-4"
-      },
-      "flag_ltc6803_5": {
-        "name": "Мікросхема LTC6803-5"
-      },
       "flag_highvollock": {
         "name": "Блокування за високою напругою"
       },

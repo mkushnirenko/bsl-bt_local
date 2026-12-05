@@ -55,13 +55,9 @@ _PROBLEM_FLAGS = frozenset(
     }
 )
 _RUNNING_FLAGS = frozenset({"FanState"})
-_DISABLED_BY_DEFAULT_FLAGS = frozenset({"LTC6803_3", "LTC6803_4", "LTC6803_5"})
 _FLAG_ICONS = {
     "RelayState": "mdi:electric-switch",
     "EquilibriumState": "mdi:scale-balance",
-    "LTC6803_3": "mdi:chip",
-    "LTC6803_4": "mdi:chip",
-    "LTC6803_5": "mdi:chip",
 }
 
 
@@ -80,7 +76,6 @@ def _flag_descriptions() -> tuple[BSLBinarySensorEntityDescription, ...]:
                 translation_key=f"flag_{flag.lower()}",
                 device_class=device_class,
                 entity_category=EntityCategory.DIAGNOSTIC,
-                entity_registry_enabled_default=flag not in _DISABLED_BY_DEFAULT_FLAGS,
                 icon=_FLAG_ICONS.get(flag),
                 value_fn=lambda coordinator, key=flag: coordinator.state.alarm_flag(key),
             )

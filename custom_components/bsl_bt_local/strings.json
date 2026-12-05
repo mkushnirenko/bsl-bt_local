@@ -140,15 +140,6 @@
       "flag_relaystate": {
         "name": "Relay"
       },
-      "flag_ltc6803_3": {
-        "name": "LTC6803-3 chip"
-      },
-      "flag_ltc6803_4": {
-        "name": "LTC6803-4 chip"
-      },
-      "flag_ltc6803_5": {
-        "name": "LTC6803-5 chip"
-      },
       "flag_highvollock": {
         "name": "High voltage lock"
       },

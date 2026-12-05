@@ -3,7 +3,7 @@
 ## 0.2.0
 
 - Balance state is now an enum sensor (`idle` / `balancing`); the raw value stays in the `raw_value` attribute together with `equilibrium_state`.
-- New diagnostic binary sensors for the alarm packet flags: connection line, harness, temperature communication, heating, temperature sensor and fan faults, temperature warning, high voltage lock, relay, fan, balancing active and the LTC6803 chips (the LTC6803 sensors are disabled by default).
+- New diagnostic binary sensors for the alarm packet flags: connection line, harness, temperature communication, heating, temperature sensor and fan faults, temperature warning, high voltage lock, relay, fan and balancing active.
 - `get_pack_sn`, `get_version` and `get_inverter_protocol` packets are now parsed into pack serial number, firmware version and inverter protocol sensors. The firmware version is also shown on the device page. The reply format is not confirmed on hardware, so extraction is best effort.
 - Diagnostics now include the raw payloads of device information and unknown packets.
 
