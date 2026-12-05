@@ -12,7 +12,7 @@ The integration is read-only: it never sends configuration or control commands t
 
 ## Features
 
-- Automatic Bluetooth discovery by the BSL data service UUID (`000000ff-...`) and by the `wl1001_*` local name.
+- Automatic Bluetooth discovery by the BSL service UUIDs (`000000ff-...` and `000000ee-...`) and by the `wl1001_*` local name.
 - Fallback to a discovered-device picker or manual Bluetooth address entry.
 - One persistent BLE connection per logger with automatic reconnect and exponential backoff.
 - Reassembly of fragmented and concatenated JSON notifications, including binary prefixes and duplicate suppression.
@@ -22,7 +22,7 @@ The integration is read-only: it never sends configuration or control commands t
 
 ## Requirements
 
-- Home Assistant 2024.8 or newer.
+- Home Assistant 2024.8 or newer. The integration icon is shipped in the `brand` folder and is shown only by Home Assistant versions that support local brand images.
 - A working Bluetooth adapter, Bluetooth proxy or remote adapter that supports active connections.
 - The battery logger powered on and within Bluetooth range.
 - Home Assistant must be able to establish an outgoing BLE connection. Passive-only advertisements are not sufficient.
@@ -102,7 +102,7 @@ The integration validates that the device exposes the expected BSL service and d
 
 The device page describes the battery: model `B-LFP48`, the pack serial number and the battery firmware version. The logger serial number is available in the attributes of **Last data received** and in diagnostics.
 
-Cell min/max index and fault/protection/balance entities are diagnostic. The 16 cell voltage entities are created even when fewer cells report data; missing cells remain unknown.
+Cell min/max index, fault, protection, balance, pack serial number and firmware version entities are diagnostic. The 16 cell voltage entities are created even when fewer cells report data; missing cells remain unknown.
 
 ## Data semantics and limitations
 
@@ -115,7 +115,8 @@ Cell min/max index and fault/protection/balance entities are diagnostic. The 16 
 - `protection` is exposed as a raw value. `balance` is shown as `balancing` when it is non-zero and `idle` otherwise; the meaning of non-zero values is not confirmed. `EquilibriumState` is exposed as a flag. Their semantics are firmware-dependent.
 - The pack serial number and firmware version come from the `get_pack_sn` and `get_version` replies. These packets arrive only about every 25 minutes, and the reply format is not confirmed on hardware, so the values can stay unknown for a while after a restart.
 - GPS data from `LocationReport` is parsed for diagnostics but is not exposed as sensors.
-- Unknown packet identifiers are counted and shown in the last-packet attributes and diagnostics rather than being treated as errors.
+- `get_pack_sn` and `get_version` replies are used for the pack serial number and firmware version. The raw payload of `get_inverter_protocol` is kept only in diagnostics.
+- Other unknown packet identifiers are counted and shown in the last-packet attributes and diagnostics rather than being treated as errors. Their latest raw payloads are also stored in diagnostics (`raw_payloads`).
 
 The integration does not assume that any write command is required to start notifications. If a logger turns out to require a handshake, notifications will simply stay empty and the connection will remain available for further investigation.
 
@@ -126,11 +127,11 @@ The integration does not assume that any write command is required to start noti
 - Confirm the logger is powered on and in range.
 - Check that the Bluetooth adapter or proxy supports active connections.
 - Open the integration manually and select the device from the list, or enter its MAC address/UUID.
-- Look for the `wl1001_*` name or the `000000ff-...` service UUID in Bluetooth advertisements.
+- Look for the `wl1001_*` name or the `000000ff-...` or `000000ee-...` service UUID in Bluetooth advertisements.
 
 ### The integration connects but no values appear
 
-- Download diagnostics and check `parser.stats`, `packets.unknown_identifiers`, and the last packet time.
+- Download diagnostics and check `parser.stats`, `packets.unknown_identifiers`, `state.raw_payloads` and the last packet time.
 - Some devices advertise the service but require a vendor-specific start command. This integration intentionally does not send unknown write commands.
 - Enable debug logging for `custom_components.bsl_bt_local` and inspect the notification logs.
 
@@ -143,7 +144,7 @@ The integration does not assume that any write command is required to start noti
 
 ## Privacy
 
-All processing is local. The integration does not contact any cloud service and does not require an account. Bluetooth addresses and packet data are only used locally and are included in user-initiated diagnostics.
+All processing is local. The integration does not contact any cloud service and does not require an account. Bluetooth addresses and packet data are only used locally and are included in user-initiated diagnostics. The diagnostics file contains the Bluetooth address and the logger and battery serial numbers, so review it before sharing it publicly.
 
 ## Development
 
@@ -178,7 +179,7 @@ MIT
 
 ## Можливості
 
-- Автоматичне виявлення за UUID сервісу даних BSL (`000000ff-...`) та локальним ім'ям `wl1001_*`.
+- Автоматичне виявлення за UUID сервісів BSL (`000000ff-...` та `000000ee-...`) і локальним ім'ям `wl1001_*`.
 - Резервний вибір виявленого пристрою або ручне введення Bluetooth-адреси.
 - Одне постійне BLE-з'єднання на логер з автоматичним перепідключенням та експоненційною затримкою.
 - Складання фрагментованих і послідовних JSON-повідомлень, відсіювання дублікатів.
@@ -188,7 +189,7 @@ MIT
 
 ## Вимоги
 
-- Home Assistant 2024.8 або новіший.
+- Home Assistant 2024.8 або новіший. Іконка інтеграції постачається в теці `brand` і відображається лише у версіях Home Assistant, що підтримують локальні брендові зображення.
 - Робочий Bluetooth-адаптер, Bluetooth-проксі або віддалений адаптер із підтримкою активних підключень.
 - Увімкнений логер у зоні дії Bluetooth.
 - Home Assistant має мати можливість встановлювати вихідне BLE-з'єднання. Лише пасивні рекламні пакети не підходять.
@@ -279,7 +280,8 @@ MIT
 - `protection` показується як сире значення. `balance` показується як `balancing`, якщо воно не нульове, і `idle` в іншому випадку; значення ненульових варіантів не підтверджене. `EquilibriumState` показується як прапорець.
 - Серійний номер і версія прошивки беруться з відповідей `get_pack_sn` і `get_version`. Ці пакети приходять приблизно раз на 25 хвилин, а формат відповіді не підтверджений на реальному пристрої, тому після перезапуску значення деякий час можуть бути невідомими.
 - GPS з `LocationReport` розбирається для діагностики, але не виноситься в сенсори.
-- Невідомі ідентифікатори пакетів підраховуються та показуються в атрибутах останнього пакета й діагностиці.
+- Відповіді `get_pack_sn` і `get_version` використовуються для серійного номера батареї та версії прошивки. Сирий вміст `get_inverter_protocol` зберігається лише в діагностиці.
+- Інші невідомі ідентифікатори пакетів підраховуються та показуються в атрибутах останнього пакета й діагностиці. Їхній останній сирий вміст також зберігається в діагностиці (`raw_payloads`).
 
 Інтеграція не припускає, що для запуску повідомлень потрібна команда запису. Якщо конкретний логер вимагає рукостискання, значення просто не з'являться, а з'єднання залишиться доступним для подальшого аналізу.
 
@@ -290,11 +292,11 @@ MIT
 - Переконайтеся, що логер увімкнений і в зоні дії.
 - Перевірте, чи Bluetooth-адаптер або проксі підтримує активні підключення.
 - Відкрийте інтеграцію вручну та виберіть пристрій зі списку або введіть MAC-адресу/UUID.
-- Шукайте ім'я `wl1001_*` або UUID сервісу `000000ff-...` у Bluetooth-рекламі.
+- Шукайте ім'я `wl1001_*` або UUID сервісу `000000ff-...` чи `000000ee-...` у Bluetooth-рекламі.
 
 ### Інтеграція підключається, але значень немає
 
-- Завантажте діагностику та перевірте `parser.stats`, `packets.unknown_identifiers` і час останнього пакета.
+- Завантажте діагностику та перевірте `parser.stats`, `packets.unknown_identifiers`, `state.raw_payloads` і час останнього пакета.
 - Деякі пристрої рекламують сервіс, але потребують спеціальної команди запуску. Інтеграція навмисно не надсилає невідомі команди запису.
 - Увімкніть debug-логування для `custom_components.bsl_bt_local`.
 
@@ -307,7 +309,7 @@ MIT
 
 ## Приватність
 
-Уся обробка відбувається локально. Інтеграція не звертається до хмарних сервісів і не потребує облікового запису. Bluetooth-адреси та дані пакетів використовуються лише локально і потрапляють у діагностику, яку користувач завантажує вручну.
+Уся обробка відбувається локально. Інтеграція не звертається до хмарних сервісів і не потребує облікового запису. Bluetooth-адреси та дані пакетів використовуються лише локально і потрапляють у діагностику, яку користувач завантажує вручну. Файл діагностики містить Bluetooth-адресу та серійні номери логера й батареї, тому перегляньте його перед публікацією.
 
 ## Розробка
 
