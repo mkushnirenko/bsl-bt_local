@@ -42,6 +42,10 @@ def _discharge_mos_attributes(
     return {"raw_value": coordinator.state.mos.get("dischargeSw")}
 
 
+def _equilibrium_attributes(coordinator: BSLDataUpdateCoordinator) -> dict[str, Any]:
+    return coordinator.state.equilibrium_reading.attributes()
+
+
 _PROBLEM_FLAGS = frozenset({"TempWarning", "HighVolLock"})
 _FLAG_ICONS = {"EquilibriumState": "mdi:scale-balance"}
 
@@ -58,6 +62,7 @@ def _flag_descriptions() -> tuple[BSLBinarySensorEntityDescription, ...]:
                 entity_category=EntityCategory.DIAGNOSTIC,
                 icon=_FLAG_ICONS.get(flag),
                 value_fn=lambda coordinator, key=flag: coordinator.state.alarm_flag(key),
+                attributes_fn=_equilibrium_attributes if flag == "EquilibriumState" else None,
             )
         )
     return tuple(descriptions)

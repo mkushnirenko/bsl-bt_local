@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from datetime import UTC, datetime
 
 from bleak.backends.characteristic import BleakGATTCharacteristic
 from bleak_retry_connector import BleakClientWithServiceCache
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
 from .bluetooth import (
@@ -25,11 +28,17 @@ from .const import (
     DOMAIN,
     MAX_RECONNECT_DELAY,
     MIN_RECONNECT_DELAY,
+    STALE_AFTER,
 )
 from .parser import JSONStreamParser
 from .state import BSLState
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def balance_store(hass: HomeAssistant, entry: ConfigEntry) -> Store:
+    """Keep the last good readings isolated per logger."""
+    return Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.balance")
 
 
 class BSLDataUpdateCoordinator(DataUpdateCoordinator[BSLState]):
@@ -58,6 +67,10 @@ class BSLDataUpdateCoordinator(DataUpdateCoordinator[BSLState]):
         self._connected = False
         self._connect_task: asyncio.Task[None] | None = None
         self._disconnect_event = asyncio.Event()
+        self._watchdog: asyncio.Timeout | None = None
+        self.watchdog_reconnects = 0
+        self.last_timeout_at: datetime | None = None
+        self._balance_store = balance_store(hass, entry)
         self._shutdown = False
         self._backoff = MIN_RECONNECT_DELAY
         self._last_error: str | None = None
@@ -78,14 +91,20 @@ class BSLDataUpdateCoordinator(DataUpdateCoordinator[BSLState]):
         """Start the background connection loop."""
         if self._connect_task is not None:
             return
+        try:
+            self.state.restore_balance(await self._balance_store.async_load())
+        except HomeAssistantError:
+            _LOGGER.warning("Unable to load cached balance readings", exc_info=True)
         self._shutdown = False
-        self._connect_task = self.hass.async_create_task(
+        self._connect_task = self.hass.async_create_background_task(
             self._async_connection_loop(),
             f"{DOMAIN} {self.address} connection",
         )
 
     async def async_shutdown(self) -> None:
         """Stop the connection loop and disconnect."""
+        if self._shutdown:
+            return
         self._shutdown = True
         task = self._connect_task
         self._connect_task = None
@@ -97,6 +116,11 @@ class BSLDataUpdateCoordinator(DataUpdateCoordinator[BSLState]):
                 pass
         await self._async_cleanup_client()
         self._set_disconnected()
+        if self.state.balance_history:
+            try:
+                await self._balance_store.async_save(self.state.balance_snapshot())
+            except HomeAssistantError:
+                _LOGGER.warning("Unable to save cached balance readings", exc_info=True)
         await super().async_shutdown()
 
     async def _async_connection_loop(self) -> None:
@@ -144,9 +168,16 @@ class BSLDataUpdateCoordinator(DataUpdateCoordinator[BSLState]):
             self._handle_disconnect,
         )
         self._client = client
+        self.parser.reset_buffer()
+
+        @callback
+        def handle_notification(sender: BleakGATTCharacteristic, data: bytearray) -> None:
+            # A queued callback from the previous subscription must not feed the new one.
+            if self._client is client and not self._disconnect_event.is_set():
+                self._handle_notification(sender, data)
 
         try:
-            await async_subscribe(client, characteristic, self._handle_notification)
+            await async_subscribe(client, characteristic, handle_notification)
         except Exception:
             await self._async_cleanup_client()
             raise
@@ -154,11 +185,19 @@ class BSLDataUpdateCoordinator(DataUpdateCoordinator[BSLState]):
         self._connected = True
         self._last_error = None
         self._backoff = MIN_RECONNECT_DELAY
-        self.parser.reset_buffer()
         _LOGGER.debug("Connected and subscribed to %s; waiting for notifications", self.address)
         self.async_set_updated_data(self.state)
 
-        await self._disconnect_event.wait()
+        try:
+            async with asyncio.timeout(STALE_AFTER.total_seconds()) as watchdog:
+                self._watchdog = watchdog
+                await self._disconnect_event.wait()
+        except TimeoutError as err:
+            self.watchdog_reconnects += 1
+            self.last_timeout_at = datetime.now(UTC)
+            raise BSLConnectionError(f"No complete packets for {STALE_AFTER}") from err
+        finally:
+            self._watchdog = None
 
         if not self._shutdown:
             raise BSLConnectionError("Bluetooth connection lost")
@@ -194,6 +233,8 @@ class BSLDataUpdateCoordinator(DataUpdateCoordinator[BSLState]):
         characteristic: BleakGATTCharacteristic,
         data: bytearray,
     ) -> None:
+        if self._shutdown or self._client is None:
+            return
         _LOGGER.debug(
             "Notification from %s on %s: %d bytes: %r",
             self.address,
@@ -211,8 +252,20 @@ class BSLDataUpdateCoordinator(DataUpdateCoordinator[BSLState]):
             )
             return
 
+        if self._watchdog is not None and not self._watchdog.expired():
+            deadline = asyncio.get_running_loop().time() + STALE_AFTER.total_seconds()
+            self._watchdog.reschedule(deadline)
+
+        received_at = datetime.now(UTC)
+        state = self.state
+        readings = (state.balance_reading, state.equilibrium_reading)
+        previous = tuple(reading.active for reading in readings)
         for packet in packets:
-            self.state.ingest(packet)
+            state.ingest(packet, received_at=received_at)
+        if any(reading.last_valid_at == received_at for reading in readings):
+            # Save transitions promptly and batch unchanged timestamps to limit disk writes.
+            changed = previous != tuple(reading.active for reading in readings)
+            self._balance_store.async_delay_save(state.balance_snapshot, 5 if changed else 900)
 
         _LOGGER.debug(
             "Parsed %d packet(s) from %s: %s",

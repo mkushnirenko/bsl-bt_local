@@ -27,7 +27,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from .const import EXPECTED_CELL_COUNT, EXPECTED_TEMPERATURE_COUNT
 from .coordinator import BSLDataUpdateCoordinator
 from .entity import BSLDeviceEntity
-from .state import BSLState
+from .state import BSLState, code_attributes
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -44,15 +44,18 @@ def _power_attributes(state: BSLState) -> dict[str, Any]:
 
 
 def _fault_attributes(state: BSLState) -> dict[str, Any]:
-    return {"raw_value": state.fault, "set_bits": state.fault_bits}
+    return code_attributes(state.fault)
 
 
 def _protection_attributes(state: BSLState) -> dict[str, Any]:
-    return {"raw_value": state.protection_raw}
+    return code_attributes(state.protection_raw)
 
 
 def _balance_attributes(state: BSLState) -> dict[str, Any]:
-    return {"raw_value": state.balance_raw, "equilibrium_state": state.equilibrium_raw}
+    return {
+        **state.balance_reading.attributes(),
+        "equilibrium_state": state.equilibrium_reading.raw,
+    }
 
 
 def _balance_value(state: BSLState) -> str | None:
@@ -66,12 +69,14 @@ def _last_packet_attributes(state: BSLState) -> dict[str, Any]:
     return {
         "first_packet_at": (state.first_packet_at.isoformat() if state.first_packet_at else None),
         "last_packet_at": (state.last_packet_at.isoformat() if state.last_packet_at else None),
+        "logger_packet_at": state.logger_packet_at.isoformat() if state.logger_packet_at else None,
         "last_identifier": state.last_identifier,
         "gateway_serial": state.gateway_serial,
         "packet_count": state.packet_count,
         "unknown_packet_count": state.unknown_packet_count,
         "unknown_identifiers": dict(state.unknown_identifiers),
         "known_identifiers": dict(state.packet_identifiers),
+        "last_received_by_identifier": state.packet_receipt_times(),
     }
 
 
@@ -96,7 +101,7 @@ def _cell_descriptions() -> tuple[BSLSensorEntityDescription, ...]:
             BSLSensorEntityDescription(
                 key=f"cell_{index:02d}",
                 translation_key="cell_voltage",
-                placeholders={"number": str(index)},
+                placeholders={"number": f"{index:02d}"},
                 device_class=SensorDeviceClass.VOLTAGE,
                 state_class=SensorStateClass.MEASUREMENT,
                 native_unit_of_measurement=UnitOfElectricPotential.VOLT,
@@ -139,7 +144,6 @@ SENSOR_DESCRIPTIONS: tuple[BSLSensorEntityDescription, ...] = (
     BSLSensorEntityDescription(
         key="soh",
         translation_key="soh",
-        device_class=SensorDeviceClass.BATTERY,
         state_class=SensorStateClass.MEASUREMENT,
         native_unit_of_measurement=PERCENTAGE,
         suggested_display_precision=0,
@@ -245,14 +249,12 @@ SENSOR_DESCRIPTIONS: tuple[BSLSensorEntityDescription, ...] = (
     BSLSensorEntityDescription(
         key="min_cell_index",
         translation_key="min_cell_index",
-        entity_category=EntityCategory.DIAGNOSTIC,
         icon="mdi:arrow-down-circle-outline",
         value_fn=lambda state: state.min_cell_index,
     ),
     BSLSensorEntityDescription(
         key="max_cell_index",
         translation_key="max_cell_index",
-        entity_category=EntityCategory.DIAGNOSTIC,
         icon="mdi:arrow-up-circle-outline",
         value_fn=lambda state: state.max_cell_index,
     ),
@@ -260,6 +262,7 @@ SENSOR_DESCRIPTIONS: tuple[BSLSensorEntityDescription, ...] = (
         key="fault_code",
         translation_key="fault_code",
         entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
         icon="mdi:alert-circle-outline",
         value_fn=lambda state: state.fault,
         attributes_fn=_fault_attributes,
@@ -268,6 +271,7 @@ SENSOR_DESCRIPTIONS: tuple[BSLSensorEntityDescription, ...] = (
         key="protection_state",
         translation_key="protection_state",
         entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
         icon="mdi:shield-alert-outline",
         value_fn=lambda state: state.protection,
         attributes_fn=_protection_attributes,
@@ -275,7 +279,6 @@ SENSOR_DESCRIPTIONS: tuple[BSLSensorEntityDescription, ...] = (
     BSLSensorEntityDescription(
         key="balance_state",
         translation_key="balance_state",
-        entity_category=EntityCategory.DIAGNOSTIC,
         device_class=SensorDeviceClass.ENUM,
         options=["idle", "balancing"],
         icon="mdi:scale-balance",

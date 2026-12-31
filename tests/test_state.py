@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
+
 import pytest
 
-from custom_components.bsl_bt_local.parser import ParsedPacket
-from custom_components.bsl_bt_local.state import BSLState, bit_positions
+from custom_components.bsl_bt_local.parser import JSONStreamParser, ParsedPacket
+from custom_components.bsl_bt_local.state import BSLState, bit_positions, code_attributes
 
 
 def make_packet(identifier: str, timestamp: float, **values: object) -> ParsedPacket:
@@ -104,6 +106,48 @@ def test_alarm_fault_bits_and_scalars() -> None:
     assert state.equilibrium_state == "static"
     assert bit_positions(0) == []
     assert bit_positions(-1) == []
+
+
+def test_bms_code_representations() -> None:
+    assert code_attributes(2048) == {
+        "raw_value": 2048,
+        "hex_value": "0x0800",
+        "binary_value": "0000100000000000",
+        "set_bits": [11],
+    }
+    assert code_attributes("32768") == {
+        "raw_value": "32768",
+        "hex_value": "0x8000",
+        "binary_value": "1000000000000000",
+        "set_bits": [15],
+    }
+    assert code_attributes(0)["hex_value"] == "0x0000"
+    assert code_attributes(65537)["set_bits"] == [0, 16]
+    for raw in (None, "invalid", -1, True, 2.5):
+        assert code_attributes(raw) == {"raw_value": raw, "set_bits": []}
+
+
+def test_logger_clock_is_independent_of_receipt_time() -> None:
+    parser = JSONStreamParser(clock=lambda: 123.0)
+    state = BSLState()
+    received = datetime(2026, 6, 1, tzinfo=UTC)
+    packets = parser.feed(
+        b'{"identifier":"TempUpdate","unix_time":1760000000000,"time":1}'
+        b'{"identifier":"TempUpdate","unix_time":"bad","time":1760000001}'
+        b'{"identifier":"TempUpdate","time":"nan"}'
+        b'{"identifier":"TempUpdate"}'
+    )
+    assert len(packets) == 4
+    for offset, packet in enumerate(packets):
+        now = received + timedelta(seconds=offset)
+        state.ingest(packet, received_at=now)
+        assert state.first_packet_at == received
+        assert state.last_packet_at == now
+        assert state.last_received_by_identifier["TempUpdate"] == now
+        if offset < 2:
+            assert state.logger_packet_at == datetime.fromtimestamp(1760000000 + offset, tz=UTC)
+        else:
+            assert state.logger_packet_at is None
 
 
 def test_last_good_values_are_retained_across_packet_types() -> None:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import time
 from collections import deque
 from collections.abc import Callable
@@ -18,7 +19,7 @@ class ParsedPacket:
 
     identifier: str
     values: dict[str, Any]
-    timestamp: float
+    timestamp: float | None
 
 
 @dataclass(slots=True)
@@ -159,19 +160,15 @@ class JSONStreamParser:
 
         return None
 
-    def _parse_timestamp(self, raw_timestamp: Any) -> float:
-        if isinstance(raw_timestamp, bool) or raw_timestamp is None:
-            return float(self._clock())
-        if isinstance(raw_timestamp, (int, float)):
-            return float(raw_timestamp)
-        if isinstance(raw_timestamp, str):
-            text = raw_timestamp.strip()
-            if text:
-                try:
-                    return float(text)
-                except ValueError:
-                    pass
-        return float(self._clock())
+    @staticmethod
+    def _parse_timestamp(raw_timestamp: Any) -> float | None:
+        if isinstance(raw_timestamp, bool):
+            return None
+        try:
+            timestamp = float(raw_timestamp)
+        except (TypeError, ValueError, OverflowError):
+            return None
+        return timestamp if math.isfinite(timestamp) else None
 
     def _build_packet(self, decoded: dict[str, Any]) -> ParsedPacket | None:
         identifier = decoded.get("identifier")
@@ -179,8 +176,9 @@ class JSONStreamParser:
             self.stats.parse_errors += 1
             return None
 
-        raw_timestamp = decoded.get("unix_time", decoded.get("time"))
-        timestamp = self._parse_timestamp(raw_timestamp)
+        timestamp = self._parse_timestamp(decoded.get("unix_time"))
+        if timestamp is None:
+            timestamp = self._parse_timestamp(decoded.get("time"))
 
         tags = decoded.get("tags")
         values = {**decoded, **tags} if isinstance(tags, dict) else decoded
@@ -191,7 +189,8 @@ class JSONStreamParser:
             separators=(",", ":"),
             ensure_ascii=False,
         )
-        key = (identifier, timestamp, canonical)
+        # Keep the fallback clock for deduplication only, never as the logger time.
+        key = (identifier, timestamp if timestamp is not None else self._clock(), canonical)
 
         if key in self._seen:
             self.stats.duplicates_ignored += 1

@@ -45,10 +45,10 @@
   "entity": {
     "sensor": {
       "soc": {
-        "name": "Battery SOC"
+        "name": "State of charge (SOC)"
       },
       "soh": {
-        "name": "Battery SOH"
+        "name": "State of health (SOH)"
       },
       "voltage": {
         "name": "Battery voltage"
@@ -69,7 +69,7 @@
         "name": "BMS board temperature"
       },
       "environment_temperature": {
-        "name": "Environment temperature"
+        "name": "Ambient temperature"
       },
       "cell_voltage": {
         "name": "Cell {number} voltage"
@@ -84,32 +84,65 @@
         "name": "Cell voltage delta"
       },
       "min_cell_index": {
-        "name": "Minimum cell index"
+        "name": "Cell number with lowest voltage"
       },
       "max_cell_index": {
-        "name": "Maximum cell index"
+        "name": "Cell number with highest voltage"
       },
       "temperature": {
-        "name": "Temperature T{number}"
+        "name": "Temperature sensor T{number}"
       },
       "fault_code": {
-        "name": "Fault code"
+        "name": "BMS fault code",
+        "state_attributes": {
+          "raw_value": { "name": "Raw value" },
+          "hex_value": { "name": "Hexadecimal code" },
+          "binary_value": { "name": "Binary code" },
+          "set_bits": { "name": "Set bit positions" }
+        }
       },
       "protection_state": {
-        "name": "Protection state"
+        "name": "BMS protection code",
+        "state_attributes": {
+          "raw_value": { "name": "Raw value" },
+          "hex_value": { "name": "Hexadecimal code" },
+          "binary_value": { "name": "Binary code" },
+          "set_bits": { "name": "Set bit positions" }
+        }
       },
       "balance_state": {
         "name": "Balance state",
         "state": {
           "idle": "Idle",
           "balancing": "Balancing"
+        },
+        "state_attributes": {
+          "last_valid_at": { "name": "Last valid reading (UTC)" },
+          "age_seconds": { "name": "Age at update (s)" },
+          "cached": { "name": "Using cached value" },
+          "stale": { "name": "Stale data" },
+          "last_sample": {
+            "name": "Last sample",
+            "state": {
+              "waiting": "Waiting for data",
+              "valid": "Valid reading",
+              "missing": "Missing field",
+              "invalid": "Invalid reading",
+              "restored": "Restored at startup"
+            }
+          },
+          "raw_value": { "name": "Raw value" }
         }
       },
       "last_packet": {
-        "name": "Last data received"
+        "name": "Last data received",
+        "state_attributes": {
+          "logger_packet_at": { "name": "Logger packet time (UTC)" },
+          "last_received_by_identifier": { "name": "Receipt times by packet type" }
+        }
       },
       "pack_serial": {
-        "name": "Pack serial number"
+        "name": "Battery serial number"
       },
       "firmware_version": {
         "name": "Firmware version"
@@ -126,10 +159,27 @@
         "name": "Discharge MOS"
       },
       "flag_highvollock": {
-        "name": "High voltage lock"
+        "name": "Overvoltage lockout"
       },
       "flag_equilibriumstate": {
-        "name": "Balancing active"
+        "name": "BMS balancing flag",
+        "state_attributes": {
+          "last_valid_at": { "name": "Last valid reading (UTC)" },
+          "age_seconds": { "name": "Age at update (s)" },
+          "cached": { "name": "Using cached value" },
+          "stale": { "name": "Stale data" },
+          "last_sample": {
+            "name": "Last sample",
+            "state": {
+              "waiting": "Waiting for data",
+              "valid": "Valid reading",
+              "missing": "Missing field",
+              "invalid": "Invalid reading",
+              "restored": "Restored at startup"
+            }
+          },
+          "raw_value": { "name": "Raw value" }
+        }
       },
       "flag_tempwarning": {
         "name": "Temperature warning"

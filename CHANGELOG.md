@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.0
+
+- Update the integration icon and refresh the Ukrainian and English entity names.
+- Move balance state and both cell numbers to Sensors. Use two-digit cell labels and distinguish battery health (SOH) from charge level (SOC).
+- Disable the BMS fault and protection code entities by default for new devices. Add hexadecimal, binary and set bit attributes.
+- Show Home Assistant receipt time for the last packet and expose the logger timestamp separately.
+- Keep independent last valid balance readings across missing or invalid samples and restarts. Both entities expose the time, age and freshness of the reading.
+- Add per-packet receipt times and a diagnostic history of the last 240 alarm samples.
+- Reconnect after five minutes without a complete new BLE packet and record timeouts in diagnostics.
+
 ## 0.2.1
 
 - Added an integration icon.

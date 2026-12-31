@@ -36,3 +36,10 @@ async def async_unload_entry(
     from .platforms import PLATFORMS
 
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry[Any]) -> None:
+    """Discard saved readings when the logger is removed."""
+    from .coordinator import balance_store
+
+    await balance_store(hass, entry).async_remove()

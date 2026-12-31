@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import re
-from collections import Counter
+from collections import Counter, deque
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
+from .balance import BalanceReading
 from .const import (
+    BALANCE_HISTORY_SIZE,
     GATEWAY_SERIAL_KEYS,
     IDENTIFIER_ALARM,
     IDENTIFIER_CELL_VOLTAGE,
@@ -159,13 +161,28 @@ def bit_positions(value: int) -> list[int]:
     return [bit for bit in range(value.bit_length()) if value & (1 << bit)]
 
 
-def _to_datetime(timestamp: float) -> datetime:
+def code_attributes(raw: Any) -> dict[str, Any]:
+    """Show unsigned BMS codes without assigning meanings to the bits."""
+    code = _as_int(raw)
+    if code is None or code < 0:
+        return {"raw_value": raw, "set_bits": []}
+    return {
+        "raw_value": raw,
+        "hex_value": f"0x{code:04X}",
+        "binary_value": f"{code:016b}",
+        "set_bits": bit_positions(code),
+    }
+
+
+def _to_datetime(timestamp: float | None) -> datetime | None:
+    if timestamp is None:
+        return None
     if timestamp > 100_000_000_000:
         timestamp /= 1000
     try:
         return datetime.fromtimestamp(timestamp, tz=UTC)
     except (OverflowError, OSError, ValueError):
-        return datetime.now(UTC)
+        return None
 
 
 @dataclass(slots=True)
@@ -176,6 +193,7 @@ class BSLState:
     unknown_packet_count: int = 0
     first_packet_at: datetime | None = None
     last_packet_at: datetime | None = None
+    logger_packet_at: datetime | None = None
     last_identifier: str | None = None
     gateway_serial: str | None = None
     rack: dict[str, float] = field(default_factory=dict)
@@ -183,6 +201,12 @@ class BSLState:
     temperatures_c: dict[int, float] = field(default_factory=dict)
     mos: dict[str, Any] = field(default_factory=dict)
     alarm: dict[str, Any] = field(default_factory=dict)
+    balance_reading: BalanceReading = field(default_factory=BalanceReading)
+    equilibrium_reading: BalanceReading = field(default_factory=BalanceReading)
+    balance_history: deque[dict[str, Any]] = field(
+        default_factory=lambda: deque(maxlen=BALANCE_HISTORY_SIZE)
+    )
+    last_received_by_identifier: dict[str, datetime] = field(default_factory=dict)
     location: dict[str, Any] = field(default_factory=dict)
     pack_serial: str | None = None
     firmware_version: str | None = None
@@ -190,17 +214,19 @@ class BSLState:
     packet_identifiers: Counter[str] = field(default_factory=Counter)
     unknown_identifiers: Counter[str] = field(default_factory=Counter)
 
-    def ingest(self, packet: ParsedPacket) -> IngestResult:
+    def ingest(self, packet: ParsedPacket, *, received_at: datetime | None = None) -> IngestResult:
         """Merge one parsed packet into the state."""
         identifier = packet.identifier
         values = packet.values
-        packet_time = _to_datetime(packet.timestamp)
+        received_at = received_at or datetime.now(UTC)
+        self.last_received_by_identifier[identifier] = received_at
 
         self.packet_count += 1
-        self.last_packet_at = packet_time
+        self.last_packet_at = received_at
+        self.logger_packet_at = _to_datetime(packet.timestamp)
         self.last_identifier = identifier
         if self.first_packet_at is None:
-            self.first_packet_at = packet_time
+            self.first_packet_at = received_at
 
         serial = self._extract_serial(values)
         if serial is not None:
@@ -226,7 +252,7 @@ class BSLState:
         elif identifier == IDENTIFIER_MOS_STATUS:
             self._ingest_mos(values)
         elif identifier == IDENTIFIER_ALARM:
-            self._ingest_alarm(values)
+            self._ingest_alarm(values, received_at)
         elif identifier == IDENTIFIER_LOCATION:
             self._ingest_location(values)
         elif identifier in INFO_PAYLOAD_KEYS:
@@ -275,10 +301,36 @@ class BSLState:
             if raw is not None:
                 self.mos[key] = raw
 
-    def _ingest_alarm(self, values: dict[str, Any]) -> None:
+    def _ingest_alarm(self, values: dict[str, Any], received_at: datetime) -> None:
+        fields = {key.lower(): value for key, value in values.items()}
+        self.balance_history.append(
+            {
+                "received_at": received_at.isoformat(),
+                "balance": self.balance_reading.update(fields, "balance", received_at),
+                "EquilibriumState": self.equilibrium_reading.update(
+                    fields, "equilibriumstate", received_at
+                ),
+            }
+        )
         self.alarm.update(
             {key: value for key, value in values.items() if key not in IGNORED_PACKET_KEYS}
         )
+
+    def balance_snapshot(self) -> dict[str, Any]:
+        """Save only the two independent readings, without packet history."""
+        return {
+            "balance": self.balance_reading.snapshot(),
+            "EquilibriumState": self.equilibrium_reading.snapshot(),
+        }
+
+    def restore_balance(self, data: Any) -> None:
+        if isinstance(data, dict):
+            self.balance_reading.restore(data.get("balance"))
+            self.equilibrium_reading.restore(data.get("EquilibriumState"))
+
+    def packet_receipt_times(self) -> dict[str, str]:
+        """Local UTC receipt times, independent of the logger's clock."""
+        return {key: when.isoformat() for key, when in self.last_received_by_identifier.items()}
 
     def _ingest_location(self, values: dict[str, Any]) -> None:
         self.location.update(
@@ -307,6 +359,7 @@ class BSLState:
             return
         for key, _ in self.unknown_identifiers.most_common()[MAX_UNKNOWN_IDENTIFIERS:]:
             del self.unknown_identifiers[key]
+            self.last_received_by_identifier.pop(key, None)
 
     def _rack_value(self, key: str) -> float | None:
         return self.rack.get(key)
@@ -451,14 +504,13 @@ class BSLState:
 
     @property
     def balancing(self) -> bool | None:
-        """Return True when the raw balance value is non-zero."""
-        number = _as_float(self.balance_raw)
-        if number is None:
-            return None
-        return number != 0
+        """Return the last valid balance without substituting EquilibriumState."""
+        return self.balance_reading.active
 
     def alarm_flag(self, key: str) -> bool | None:
         """Return an alarm flag as a bool (non-zero = set)."""
+        if key.lower() == "equilibriumstate":
+            return self.equilibrium_reading.active
         number = _as_float(_lookup(self.alarm, key))
         if number is None:
             return None

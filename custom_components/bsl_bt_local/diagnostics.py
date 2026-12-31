@@ -8,6 +8,7 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
+from .const import STALE_AFTER
 from .coordinator import BSLDataUpdateCoordinator
 
 
@@ -29,6 +30,11 @@ async def async_get_config_entry_diagnostics(
             "address": coordinator.address,
             "connected": coordinator.connected,
             "last_error": coordinator.last_error,
+            "watchdog_timeout_seconds": int(STALE_AFTER.total_seconds()),
+            "watchdog_reconnects": coordinator.watchdog_reconnects,
+            "last_timeout_at": (
+                coordinator.last_timeout_at.isoformat() if coordinator.last_timeout_at else None
+            ),
         },
         "parser": {
             "buffer_size": coordinator.parser.buffer_size,
@@ -39,11 +45,20 @@ async def async_get_config_entry_diagnostics(
                 state.first_packet_at.isoformat() if state.first_packet_at else None
             ),
             "last_packet_at": (state.last_packet_at.isoformat() if state.last_packet_at else None),
+            "logger_packet_at": (
+                state.logger_packet_at.isoformat() if state.logger_packet_at else None
+            ),
             "last_identifier": state.last_identifier,
             "packet_count": state.packet_count,
             "unknown_packet_count": state.unknown_packet_count,
             "known_identifiers": dict(state.packet_identifiers),
+            "last_received_by_identifier": state.packet_receipt_times(),
             "unknown_identifiers": dict(state.unknown_identifiers),
+        },
+        "balance": {
+            "balance": state.balance_reading.attributes(),
+            "EquilibriumState": state.equilibrium_reading.attributes(),
+            "history": list(state.balance_history),
         },
         "state": {
             "gateway_serial": state.gateway_serial,

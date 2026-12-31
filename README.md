@@ -66,28 +66,28 @@ The integration validates that the device exposes the expected BSL service and d
 
 | Entity | Unit | Notes |
 | --- | --- | --- |
-| Battery SOC | % | `RackSOC` |
-| Battery SOH | % | `RackSOH` |
+| State of charge (SOC) | % | `RackSOC` |
+| State of health (SOH) | % | `RackSOH` |
 | Battery voltage | V | `RackTotalVoltage` |
 | Battery current | A | Positive = charging, negative = discharging |
 | Battery power | W | Voltage × current, keeps the sign |
 | Remaining capacity | Ah | `remain_capacity` |
 | Full capacity | Ah | `capacity` |
 | BMS board temperature | °C | `boardTemp` |
-| Environment temperature | °C | `envTemp` |
-| Cell 1-16 voltage | V | `V1`-`V16`, converted from mV |
+| Ambient temperature | °C | `envTemp` |
+| Cell 01–16 voltage | V | `V1`-`V16`, converted from mV |
 | Minimum cell voltage | V | Lowest cell value |
 | Maximum cell voltage | V | Highest cell value |
 | Cell voltage delta | mV | Maximum minus minimum |
-| Minimum cell index | - | Diagnostic |
-| Maximum cell index | - | Diagnostic |
-| Temperature T1-T4 | °C | `T1`-`T4` |
-| Fault code | - | Diagnostic, raw `fault` value |
-| Protection state | - | Diagnostic, raw value |
-| Balance state | - | Diagnostic, `idle` or `balancing`; raw `balance` and `EquilibriumState` values are attributes |
-| Pack serial number | - | Diagnostic, from the `get_pack_sn` reply |
+| Cell number with lowest voltage | - | Lowest cell number in case of a tie |
+| Cell number with highest voltage | - | Lowest cell number in case of a tie |
+| Temperature sensor T1–T4 | °C | `T1`-`T4` |
+| BMS fault code | - | Disabled by default, raw `fault` value |
+| BMS protection code | - | Disabled by default, raw value |
+| Balance state | - | `idle` or `balancing`. Raw `balance` and `EquilibriumState` values are attributes |
+| Battery serial number | - | Diagnostic, from the `get_pack_sn` reply |
 | Firmware version | - | Diagnostic, from the `get_version` reply; also shown on the device page |
-| Last data received | timestamp | Diagnostic |
+| Last data received | timestamp | Home Assistant receipt time. The logger time is available as `logger_packet_at` when provided. |
 
 ### Binary sensors
 
@@ -97,12 +97,12 @@ The integration validates that the device exposes the expected BSL service and d
 | Charge MOS | Diagnostic; raw `chargeSw` value is an attribute |
 | Discharge MOS | Diagnostic; raw `dischargeSw` value is an attribute |
 | Temperature warning | Diagnostic problem sensor from the alarm packet |
-| High voltage lock | Diagnostic problem sensor from the alarm packet |
-| Balancing active | Diagnostic; alarm packet `EquilibriumState` flag |
+| Overvoltage lockout | Diagnostic problem sensor from the alarm packet |
+| BMS balancing flag | Diagnostic; alarm packet `EquilibriumState` flag |
 
 The device page describes the battery: model `B-LFP48`, the pack serial number and the battery firmware version. The logger serial number is available in the attributes of **Last data received** and in diagnostics.
 
-Cell min/max index, fault, protection, balance, pack serial number and firmware version entities are diagnostic. The 16 cell voltage entities are created even when fewer cells report data; missing cells remain unknown.
+Balance state and both cell numbers appear under Sensors. The two BMS code entities are disabled by default on first registration. Existing devices keep their current settings. Both codes expose the raw value, hexadecimal and binary representations and zero-based set bit positions for non-negative integers. The 16 cell voltage entities are created even when fewer cells report data. Missing cells remain unknown.
 
 ## Data semantics and limitations
 
@@ -118,7 +118,15 @@ Cell min/max index, fault, protection, balance, pack serial number and firmware 
 - `get_pack_sn` and `get_version` replies are used for the pack serial number and firmware version. The raw payload of `get_inverter_protocol` is kept only in diagnostics.
 - Other unknown packet identifiers are counted and shown in the last-packet attributes and diagnostics rather than being treated as errors. Their latest raw payloads are also stored in diagnostics (`raw_payloads`).
 
-The integration does not assume that any write command is required to start notifications. If a logger turns out to require a handshake, notifications will simply stay empty and the connection will remain available for further investigation.
+### Balance and data freshness
+
+The logger sets the reporting interval. After five minutes without a complete, non-duplicate packet, the integration reconnects automatically. A missing balance field alone does not trigger a reconnect.
+
+**Balance state** uses `balance` and **BMS balancing flag** uses `EquilibriumState` independently. Both accept numbers, numeric strings, booleans and explicit text pairs such as `on/off`, `true/false`, `yes/no`, `active/inactive` and `balancing/idle`. A missing or invalid field keeps the last valid value. Before the first valid reading the state is unknown.
+
+- Check `last_valid_at` (UTC) and `age_seconds` (at the last update). `cached` marks a retained value. `stale` marks readings at least five minutes old or restored at startup. For automations that require fresh data, check that both flags are false.
+- The two readings and their receipt times are stored locally per logger and restored after a restart. Removing the integration entry deletes its saved readings.
+- **Last data received** includes `last_received_by_identifier` with Home Assistant receipt times in UTC. Diagnostics include these times under `packets`, the last 240 alarm samples for this session in `balance.history`, and timeout details in `bluetooth`.
 
 ## Troubleshooting
 
@@ -233,41 +241,43 @@ MIT
 
 | Сутність | Одиниця | Примітки |
 | --- | --- | --- |
-| Заряд акумулятора (SOC) | % | `RackSOC` |
-| Стан здоров'я акумулятора (SOH) | % | `RackSOH` |
+| Рівень заряду (SOC) | % | `RackSOC` |
+| Стан акумулятора (SOH) | % | `RackSOH` |
 | Напруга акумулятора | В | `RackTotalVoltage` |
 | Струм акумулятора | А | Додатний = заряджання, від'ємний = розряджання |
 | Потужність акумулятора | Вт | Напруга × струм, зі знаком |
 | Залишкова ємність | А·год | `remain_capacity` |
 | Повна ємність | А·год | `capacity` |
 | Температура плати BMS | °C | `boardTemp` |
-| Температура навколишнього середовища | °C | `envTemp` |
-| Напруга комірок 1-16 | В | `V1`-`V16`, перерахунок з мВ |
+| Температура довкілля | °C | `envTemp` |
+| Напруга комірок 01–16 | В | `V1`-`V16`, перерахунок з мВ |
 | Мінімальна напруга комірки | В | Найнижча комірка |
 | Максимальна напруга комірки | В | Найвища комірка |
 | Різниця напруг комірок | мВ | Максимум мінус мінімум |
-| Індекс комірки з мінімальною напругою | - | Діагностика |
-| Індекс комірки з максимальною напругою | - | Діагностика |
-| Температура T1-T4 | °C | `T1`-`T4` |
-| Код несправності | - | Діагностика, сире значення `fault` |
-| Стан захисту | - | Діагностика, сире значення |
-| Стан балансування | - | Діагностика, `idle` або `balancing`; сирі значення `balance` і `EquilibriumState` в атрибутах |
-| Серійний номер батареї | - | Діагностика, з відповіді `get_pack_sn` |
+| Номер комірки з мінімальною напругою | - | За однакової напруги вибирається найменший номер |
+| Номер комірки з максимальною напругою | - | За однакової напруги вибирається найменший номер |
+| Температура датчика T1–T4 | °C | `T1`-`T4` |
+| Код несправності BMS | - | Вимкнено за замовчуванням, сире значення `fault` |
+| Код захисту BMS | - | Вимкнено за замовчуванням, сире значення |
+| Стан балансування | - | `idle` або `balancing`. Сирі значення `balance` і `EquilibriumState` в атрибутах |
+| Серійний номер акумулятора | - | Діагностика, з відповіді `get_pack_sn` |
 | Версія прошивки | - | Діагностика, з відповіді `get_version`; також показується на сторінці пристрою |
-| Останні дані отримано | час | Діагностика |
+| Час отримання останніх даних | час | Час отримання пакета в Home Assistant. Мітка часу логера доступна в атрибуті `logger_packet_at`, якщо вона є в пакеті. |
 
 ### Бінарні сенсори
 
 | Сутність | Примітки |
 | --- | --- |
-| Bluetooth-з'єднання | Завжди доступна, показує стан BLE-з'єднання |
+| З'єднання Bluetooth | Завжди доступне, показує стан BLE-з'єднання |
 | MOS заряду | Діагностика; сире значення `chargeSw` в атрибутах |
 | MOS розряду | Діагностика; сире значення `dischargeSw` в атрибутах |
-| Попередження про температуру | Діагностичний сенсор проблеми з пакета аварій |
-| Блокування за високою напругою | Діагностичний сенсор проблеми з пакета аварій |
-| Балансування активне | Діагностика; прапорець `EquilibriumState` з пакета аварій |
+| Температурне попередження | Діагностичний сенсор проблеми з пакета аварій |
+| Блокування через перенапругу | Діагностичний сенсор проблеми з пакета аварій |
+| Прапорець балансування BMS | Діагностика; прапорець `EquilibriumState` з пакета аварій |
 
-Сторінка пристрою описує батарею: модель `B-LFP48`, серійний номер батареї та версію прошивки батареї. Серійний номер логера доступний в атрибутах **Останні дані отримано** та в діагностиці.
+Сторінка пристрою описує акумулятор моделі `B-LFP48` та показує його серійний номер і версію прошивки. Серійний номер логера доступний в атрибутах **Час отримання останніх даних** та в діагностиці.
+
+Стан балансування й номери комірок із мінімальною та максимальною напругою відображаються в розділі «Сенсори». Обидва коди BMS вимкнено за замовчуванням під час першої реєстрації. Наявні пристрої зберігають поточні налаштування. Для невід’ємних цілих кодів в атрибутах доступні шістнадцяткове та двійкове представлення і номери встановлених бітів, починаючи з нуля.
 
 ## Семантика даних і обмеження
 
@@ -283,7 +293,15 @@ MIT
 - Відповіді `get_pack_sn` і `get_version` використовуються для серійного номера батареї та версії прошивки. Сирий вміст `get_inverter_protocol` зберігається лише в діагностиці.
 - Інші невідомі ідентифікатори пакетів підраховуються та показуються в атрибутах останнього пакета й діагностиці. Їхній останній сирий вміст також зберігається в діагностиці (`raw_payloads`).
 
-Інтеграція не припускає, що для запуску повідомлень потрібна команда запису. Якщо конкретний логер вимагає рукостискання, значення просто не з'являться, а з'єднання залишиться доступним для подальшого аналізу.
+### Балансування та актуальність даних
+
+Частоту передавання даних визначає логер. Якщо протягом п’яти хвилин не надійшло жодного повного пакета без повторів, інтеграція автоматично перепідключається. Відсутність лише поля балансування не спричиняє перепідключення.
+
+**Стан балансування** використовує `balance`, а **Прапорець балансування BMS** — `EquilibriumState`. Обидва поля обробляються незалежно. Підтримуються числа, числові рядки, логічні значення та текстові пари `on/off`, `true/false`, `yes/no`, `active/inactive` і `balancing/idle`. Якщо поле відсутнє або некоректне, сенсор зберігає останнє коректне значення. До першого коректного показання стан невідомий.
+
+- Перевірте `last_valid_at` (час у UTC) і `age_seconds` (вік даних на момент оновлення). Ознака `cached` вказує на збережене значення, а `stale` — на дані віком від п’яти хвилин або відновлені після запуску. Для автоматизацій, що потребують свіжих даних, перевіряйте, щоб обидві ознаки мали значення `false`.
+- Обидва показання й час їх отримання зберігаються локально для кожного логера та відновлюються після перезапуску. Видалення запису інтеграції видаляє збережені показання.
+- **Час отримання останніх даних** має атрибут `last_received_by_identifier` із часом отримання кожного типу пакета в Home Assistant (UTC). У діагностиці цей час є в розділі `packets`, останні 240 повідомлень про балансування за поточний сеанс — у `balance.history`, а дані про перепідключення за тайм-аутом — у `bluetooth`.
 
 ## Діагностика проблем
 
