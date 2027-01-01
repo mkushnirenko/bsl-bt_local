@@ -172,6 +172,7 @@ class BSLDataUpdateCoordinator(DataUpdateCoordinator[BSLState]):
         self._client = client
         self.parser.reset_buffer()
         self.poller.reset_connection()
+        self.state.received_device_info.clear()
 
         @callback
         def handle_notification(sender: BleakGATTCharacteristic, data: bytearray) -> None:
@@ -199,7 +200,8 @@ class BSLDataUpdateCoordinator(DataUpdateCoordinator[BSLState]):
         polling = None
         if "write" in characteristic.properties:
             polling = self.hass.async_create_background_task(
-                self.poller.run(write_request), f"{DOMAIN} {self.address} polling"
+                self.poller.run(write_request, received_info=self.state.received_device_info),
+                f"{DOMAIN} {self.address} polling",
             )
 
         try:
@@ -278,9 +280,16 @@ class BSLDataUpdateCoordinator(DataUpdateCoordinator[BSLState]):
         state = self.state
         readings = (state.balance_reading, state.equilibrium_reading)
         previous = tuple(reading.active for reading in readings)
+        accepted = False
         for packet in packets:
-            state.ingest(packet, received_at=received_at)
             self.poller.observe(packet)
+            # All notifications share FF01. Keep the first device details per connection.
+            if packet.identifier in state.received_device_info:
+                continue
+            state.ingest(packet, received_at=received_at)
+            accepted = True
+        if not accepted:
+            return
         if any(reading.last_valid_at == received_at for reading in readings):
             # Save transitions promptly and batch unchanged timestamps to limit disk writes.
             changed = previous != tuple(reading.active for reading in readings)

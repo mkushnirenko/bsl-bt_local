@@ -10,6 +10,8 @@ from custom_components.bsl_bt_local.parser import JSONStreamParser, ParsedPacket
 
 GATEWAY = "12345678901A"
 ACTIVE = {"update_mode": "active", "poll_interval": 5}
+CYCLE = ["RackInformationRequest", "RackAlarmRequest", "CellVolUpdate", "TempUpdate", "mosStatus"]
+INFO = ["get_version", "get_pack_sn", "get_inverter_protocol"]
 
 
 def reply(identifier, mi, gateway=GATEWAY):
@@ -59,40 +61,153 @@ def test_acknowledgement_is_not_a_measurement_or_parse_error():
 
 
 @pytest.mark.parametrize("interval", [3, 5, 10])
-def test_cycle_order_interval_and_metadata(interval):
+def test_startup_requests_once_without_shortening_spacing(interval, monkeypatch):
     async def run():
         poller = polling.TelemetryPoller({**ACTIVE, "poll_interval": interval})
         poller.observe(reply("TempUpdate", 12345))
         commands = []
-        delays = []
-        done = asyncio.Event()
+        starts = []
+        cycles = 0
+        now = 0.0
+        monkeypatch.setattr(asyncio.get_running_loop(), "time", lambda: now)
 
         async def write(payload):
+            nonlocal now
             request = json.loads(payload[1:-1])
             commands.append(request["identifier"])
+            starts.append(now)
+            now += 0.2  # Response time is part of each slot.
             # Notifications can arrive before write_gatt_char completes.
             poller.observe(reply(request["identifier"], request["mi"]))
 
-        async def record_delay(delay):
-            delays.append(delay)
-            if len(delays) == 4:
-                done.set()
-                await asyncio.Event().wait()
+        async def advance(delay, *, between_requests=False):
+            nonlocal now, cycles
+            now += delay
+            if not between_requests:
+                cycles += 1
+                if cycles == 4:
+                    raise asyncio.CancelledError
 
-        poller._wait = record_delay
+        poller._wait = advance
+        with pytest.raises(asyncio.CancelledError):
+            await poller.run(write)
+        assert commands == [cmd for info in INFO for cmd in [*CYCLE, info]] + CYCLE
+        assert starts == pytest.approx([interval * i / 5 for i in range(23)])
+        assert now == pytest.approx(23 * interval / 5)
+        assert poller.stats.replies == 23
+
+    asyncio.run(run())
+
+
+def test_slow_response_shifts_later_requests_without_catch_up(monkeypatch):
+    async def run():
+        poller = polling.TelemetryPoller({**ACTIVE, "poll_interval": 3})
+        poller.observe(reply("TempUpdate", 12345))
+        starts = []
+        now = 0.0
+        monkeypatch.setattr(asyncio.get_running_loop(), "time", lambda: now)
+
+        async def write(payload):
+            nonlocal now
+            request = json.loads(payload[1:-1])
+            starts.append(now)
+            if len(starts) == 2:
+                now += 1.8
+            poller.observe(reply(request["identifier"], request["mi"]))
+
+        async def advance(delay, *, between_requests=False):
+            nonlocal now
+            now += delay
+            if not between_requests:
+                raise asyncio.CancelledError
+
+        poller._wait = advance
+        with pytest.raises(asyncio.CancelledError):
+            await poller.run(write, received_info=INFO)
+        assert starts == pytest.approx([0, 0.6, 2.4, 3.0, 3.6])
+        assert now == pytest.approx(4.2)
+
+    asyncio.run(run())
+
+
+def test_broadcast_during_startup_skips_redundant_query():
+    async def run():
+        poller = polling.TelemetryPoller(ACTIVE)
+        poller.observe(reply("get_pack_sn", 12345))
+        received = {"get_pack_sn"}
+        sent = []
+
+        async def write(payload):
+            request = json.loads(payload[1:-1])
+            sent.append(request["identifier"])
+            if len(sent) == 3:
+                received.add("get_version")
+            poller.observe(reply(request["identifier"], request["mi"]))
+
+        async def advance(delay, *, between_requests=False):
+            if not between_requests and len(sent) >= 15:
+                raise asyncio.CancelledError
+
+        poller._wait = advance
+        with pytest.raises(asyncio.CancelledError):
+            await poller.run(write, received_info=received)
+        assert sent == [*CYCLE, *CYCLE, "get_inverter_protocol", *CYCLE]
+
+    asyncio.run(run())
+
+
+def test_failed_info_is_attempted_once_until_reconnect_even_after_interval_change():
+    async def run():
+        poller = polling.TelemetryPoller(ACTIVE)
+        sent = []
+
+        async def write(payload):
+            request = json.loads(payload[1:-1])
+            identifier = request["identifier"]
+            sent.append(identifier)
+            if identifier == "get_version":
+                poller.configure({**ACTIVE, "poll_interval": 3})
+                raise OSError("write failed")
+            poller.observe(reply(identifier, request["mi"]))
+
+        async def advance(delay, *, between_requests=False):
+            if not between_requests and len(sent) >= 11:
+                raise asyncio.CancelledError
+
+        poller._wait = advance
+        for _ in range(2):
+            sent.clear()
+            poller.reset_connection()
+            poller.observe(reply("TempUpdate", 12345))
+            with pytest.raises(asyncio.CancelledError):
+                await poller.run(write)
+            assert sent == [*CYCLE, "get_version", *CYCLE, "get_pack_sn"]
+
+    asyncio.run(run())
+
+
+def test_switch_to_passive_interrupts_spacing():
+    async def run():
+        poller = polling.TelemetryPoller({**ACTIVE, "poll_interval": 10})
+        poller.observe(reply("TempUpdate", 12345))
+        sent = asyncio.Queue()
+
+        async def write(payload):
+            request = json.loads(payload[1:-1])
+            sent.put_nowait(request["identifier"])
+            poller.observe(reply(request["identifier"], request["mi"]))
+
         task = asyncio.create_task(poller.run(write))
-        await asyncio.wait_for(done.wait(), 1)
+        assert await asyncio.wait_for(sent.get(), 1) == "RackInformationRequest"
+        assert sent.empty()
+        poller.configure({})
+        await asyncio.sleep(0)
+        assert sent.empty()
+        poller.configure({**ACTIVE, "poll_interval": 3})
+        assert await asyncio.wait_for(sent.get(), 1) == "RackInformationRequest"
         task.cancel()
         with pytest.raises(asyncio.CancelledError):
             await task
-        expected = []
-        for extra in [*polling.DEVICE_INFO, None]:
-            expected.extend(polling.TELEMETRY)
-            if extra:
-                expected.append(extra)
-        assert commands == expected
-        assert all(interval - 0.5 < delay <= interval for delay in delays)
-        assert poller.stats.replies == len(expected)
 
     asyncio.run(run())
 
@@ -123,7 +238,7 @@ def test_wait_for_matching_notification_and_allow_mode_switch():
         assert sent.empty()
         assert not poller.stats.replies
         poller.observe(reply("RackInformationRequest", 111))
-        second = await asyncio.wait_for(sent.get(), 1)
+        second = await asyncio.wait_for(sent.get(), 2)
         assert second["identifier"] == "RackAlarmRequest"
         poller.configure({"update_mode": "passive", "poll_interval": 3})
         poller.observe(reply("RackAlarmRequest", 3))
@@ -159,7 +274,7 @@ def test_timeouts_and_write_errors_temporarily_pause_polling(monkeypatch):
             raise OSError("no connection")
 
         task = asyncio.create_task(poller.run(write))
-        await asyncio.wait_for(paused.wait(), 1)
+        await asyncio.wait_for(paused.wait(), 3)
         assert poller.status == "retry_delay"
         assert poller.stats.timeouts == 1
         assert poller.stats.write_errors == 2
@@ -178,6 +293,14 @@ def test_manual_request_brings_forward_one_cycle_without_interrupting_current_cy
         poller.observe(reply("TempUpdate", 12345))
         sent = []
         finished = asyncio.Event()
+        waits = []
+
+        async def short_wait(delay, *, between_requests=False):
+            waits.append(between_requests)
+            if not between_requests:
+                await asyncio.Event().wait()
+
+        poller._wait = short_wait
 
         async def write(payload):
             request = json.loads(payload[1:-1])
@@ -191,7 +314,8 @@ def test_manual_request_brings_forward_one_cycle_without_interrupting_current_cy
 
         task = asyncio.create_task(poller.run(write))
         await asyncio.wait_for(finished.wait(), 1)
-        assert sent == [*polling.TELEMETRY, "get_version", *polling.TELEMETRY, "get_pack_sn"]
+        assert sent == [*CYCLE, "get_version", *CYCLE, "get_pack_sn"]
+        assert waits == [True] * 10 + [False]
         poller.configure({})
         poller.request_refresh()
         await asyncio.sleep(0)

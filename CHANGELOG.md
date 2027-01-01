@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.2
+
+- Space the five active polling requests evenly across the selected cycle. At 3, 5 or 10 seconds, requests start about 0.6, 1 or 2 seconds apart. Slow replies delay the next request without triggering a burst of writes.
+- Keep the first battery serial number, firmware version and inverter protocol received per connection. Active polling requests missing details once each, with at most one extra request per startup cycle. Passive mode sends no requests.
+- This timing change targets intermittent spikes reported during active polling. Hardware verification is ongoing. Readings are not filtered and existing history is unchanged.
+
 ## 0.4.1
 
 - Show the last packet receipt time in UTC on the Bluetooth connection entity. The live attribute is excluded from recorded attributes.

@@ -7,7 +7,7 @@ import json
 import logging
 import re
 import time
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Container, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -82,6 +82,7 @@ class TelemetryPoller:
         self._pending: str | None = None
         self._reply = asyncio.Event()
         self._wake = asyncio.Event()
+        self._reconfigured = asyncio.Event()
         self._writable = False
         self._paused = False
         self.configure(options)
@@ -94,6 +95,7 @@ class TelemetryPoller:
         interval = seconds if options.get(CONF_UPDATE_MODE) == MODE_ACTIVE else None
         if self.interval != interval:
             self.interval = interval
+            self._reconfigured.set()
             self._wake.set()
 
     @property
@@ -169,18 +171,20 @@ class TelemetryPoller:
             self._pending = None
         stats.consecutive_failures += 1
 
-    async def _wait(self, seconds: float) -> None:
+    async def _wait(self, seconds: float, *, between_requests: bool = False) -> None:
+        # A manual refresh advances the next cycle, never the remaining requests.
+        event = self._reconfigured if between_requests else self._wake
         try:
             async with asyncio.timeout(seconds):
-                await self._wake.wait()
+                await event.wait()
         except TimeoutError:
             pass
 
-    async def run(self, write: WriteRequest) -> None:
+    async def run(self, write: WriteRequest, *, received_info: Container[str] = ()) -> None:
         """Poll one connection. A slow cycle never creates a queue of missed cycles."""
         self._writable = True
         loop = asyncio.get_running_loop()
-        metadata = iter(DEVICE_INFO)
+        pending_info = list(DEVICE_INFO)
         while True:
             self._wake.clear()
             if self.interval is None or self._gateway is None:
@@ -188,15 +192,30 @@ class TelemetryPoller:
                 continue
 
             interval = self.interval
-            deadline = loop.time() + interval
-            for identifier in TELEMETRY:
+            self._reconfigured.clear()
+            # Add at most one startup request without shortening the telemetry spacing.
+            extra = next((key for key in pending_info if key not in received_info), None)
+            commands = (*TELEMETRY, extra) if extra else tuple(TELEMETRY)
+            spacing = interval / len(TELEMETRY)
+            next_start = loop.time()
+            for identifier in commands:
+                delay = next_start - loop.time()
+                if delay > 0:
+                    await self._wait(delay, between_requests=True)
+                    if self.interval != interval:
+                        break
+
+                if identifier == extra:
+                    # A broadcast may have supplied this value while we were waiting.
+                    if identifier in received_info or self.stats.consecutive_failures:
+                        break
+                    pending_info.remove(identifier)
+
+                # Anchor to the actual start so slow replies never cause catch-up bursts.
+                next_start = loop.time() + spacing
                 await self._request(write, identifier)
                 if self.interval != interval or self.stats.consecutive_failures >= FAILURE_LIMIT:
                     break
-            else:
-                # Spread the three one-off queries over the first three cycles.
-                if self.stats.consecutive_failures == 0 and (extra := next(metadata, None)):
-                    await self._request(write, extra)
 
             if self.interval is None:
                 self.stats.consecutive_failures = 0
@@ -208,4 +227,4 @@ class TelemetryPoller:
                 self._paused = False
                 self.stats.consecutive_failures = 0
             elif not self._wake.is_set():
-                await self._wait(max(0, deadline - loop.time()))
+                await self._wait(max(0, next_start - loop.time()))

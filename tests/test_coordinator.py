@@ -158,13 +158,27 @@ def test_live_polling_follows_connection_and_options(modules, monkeypatch):
         assert characteristic is char and response is True
         assert json.loads(payload[1:-1])["sn"] == "FIRST_bms"
         notify(char, b'{"status":1,"data_type":"service","mi":111}')
+        # Only the first usable device details are kept for this connection.
+        notify(char, b'{"identifier":"get_version","tags":{}}')
+        notify(char, b'{"identifier":"get_version","tags":{"version":"1.73"}}')
+        notify(char, b'{"identifier":"get_pack_sn","tags":{"pack_sn":"PACK123"}}')
+        notify(char, b'{"identifier":"get_inverter_protocol","tags":{"protocol":"test"}}')
+        packet_count = instance.state.packet_count
+        notify(char, b'{"identifier":"get_version","tags":{"version":"other"}}')
+        notify(char, b'{"identifier":"get_pack_sn","tags":{"pack_sn":"other"}}')
+        notify(char, b'{"identifier":"get_inverter_protocol","tags":{"protocol":"other"}}')
         await asyncio.sleep(0)
+        assert instance.state.packet_count == packet_count
+        assert instance.state.firmware_version == "1.73"
+        assert instance.state.pack_serial == "PACK123"
+        assert instance.state.raw_payloads["get_inverter_protocol"]["protocol"] == "test"
+        assert instance.poller.stats.replies == 0
         assert writes.empty()
         notify(
             char,
             b'{"identifier":"RackInformationRequest","mi":111,"gw_sn":"FIRST","Current":2}',
         )
-        _, alarm, _ = await asyncio.wait_for(writes.get(), 1)
+        _, alarm, _ = await asyncio.wait_for(writes.get(), 3)
         assert json.loads(alarm[1:-1])["identifier"] == "RackAlarmRequest"
         entry.options = {"update_mode": "passive"}
         await integration._async_update_options(hass, entry)
@@ -184,6 +198,10 @@ def test_live_polling_follows_connection_and_options(modules, monkeypatch):
         await asyncio.wait_for(writes.get(), 1)
         instance._handle_disconnect(clients[0])
         new_notify = await asyncio.wait_for(subscribed.get(), 1)
+        assert not instance.state.received_device_info
+        assert instance.state.firmware_version == "1.73"
+        new_notify(char, b'{"identifier":"get_version","tags":{"version":"1.74"}}')
+        assert instance.state.firmware_version == "1.74"
         notify(char, b'{"identifier":"TempUpdate","gw_sn":"FIRST","T1":23}')
         await asyncio.sleep(0)
         assert writes.empty()

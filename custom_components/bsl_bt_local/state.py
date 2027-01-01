@@ -210,6 +210,7 @@ class BSLState:
     location: dict[str, Any] = field(default_factory=dict)
     pack_serial: str | None = None
     firmware_version: str | None = None
+    received_device_info: set[str] = field(default_factory=set)
     raw_payloads: dict[str, dict[str, Any]] = field(default_factory=dict)
     packet_identifiers: Counter[str] = field(default_factory=Counter)
     unknown_identifiers: Counter[str] = field(default_factory=Counter)
@@ -257,6 +258,10 @@ class BSLState:
             self._ingest_location(values)
         elif identifier in INFO_PAYLOAD_KEYS:
             self._ingest_info(identifier, values)
+        elif identifier == IDENTIFIER_INVERTER_PROTOCOL and any(
+            key.lower() not in ENVELOPE_KEYS and value is not None for key, value in values.items()
+        ):
+            self.received_device_info.add(identifier)
 
         return IngestResult(accepted=True, identifier=identifier)
 
@@ -349,6 +354,7 @@ class BSLState:
         text = _extract_info_text(identifier, values)
         if text is None:
             return
+        self.received_device_info.add(identifier)
         if identifier == IDENTIFIER_PACK_SN:
             self.pack_serial = text
         else:
