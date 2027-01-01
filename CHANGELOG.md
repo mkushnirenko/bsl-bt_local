@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.0
+
+- Keep passive listening as the default for both new and existing installations.
+- Add optional active polling in the integration settings. Choose a target cycle of 3, 5 or 10 seconds per logger. Changes take effect without reconnecting.
+- Add a Refresh readings button for active polling.
+- Request battery data, balance and protection, cell voltages, temperatures and MOS states sequentially. Keep listening during a temporary pause after repeated request failures.
+- Report request counts, timeouts, write errors and response times in diagnostics. Count service acknowledgements separately from malformed packets.
+
 ## 0.3.0
 
 - Update the integration icon and refresh the Ukrainian and English entity names.

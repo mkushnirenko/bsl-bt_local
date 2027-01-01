@@ -42,7 +42,45 @@
       "unknown": "An unexpected error occurred."
     }
   },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Data updates",
+        "description": "Passive mode receives updates from the logger, typically once a minute. Active mode also sends requests for readings.",
+        "data": {
+          "update_mode": "Update mode"
+        }
+      },
+      "interval": {
+        "title": "Active polling",
+        "description": "Each cycle requests battery readings, protection and balancing, cell voltages, temperatures and MOS states in sequence. Slow replies may extend the cycle.",
+        "data": {
+          "poll_interval": "Polling interval"
+        }
+      }
+    }
+  },
+  "selector": {
+    "update_mode": {
+      "options": {
+        "passive": "Passive listening",
+        "active": "Active polling"
+      }
+    },
+    "poll_interval": {
+      "options": {
+        "3": "3 seconds",
+        "5": "5 seconds",
+        "10": "10 seconds"
+      }
+    }
+  },
   "entity": {
+    "button": {
+      "refresh": {
+        "name": "Refresh readings"
+      }
+    },
     "sensor": {
       "soc": {
         "name": "State of charge (SOC)"

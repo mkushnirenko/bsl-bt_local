@@ -36,6 +36,12 @@ async def async_get_config_entry_diagnostics(
                 coordinator.last_timeout_at.isoformat() if coordinator.last_timeout_at else None
             ),
         },
+        "polling": {
+            "mode": coordinator.poller.mode,
+            "interval_seconds": coordinator.poller.interval,
+            "status": coordinator.poller.status if coordinator.connected else "disconnected",
+            "stats": asdict(coordinator.poller.stats),
+        },
         "parser": {
             "buffer_size": coordinator.parser.buffer_size,
             "stats": asdict(coordinator.parser.stats),

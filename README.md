@@ -2,7 +2,7 @@
 
 Local Home Assistant integration for BSL B-LFP48 batteries equipped with a WL1001-WB-GPS Bluetooth logger. The integration connects directly to the logger over BLE, subscribes to its JSON notifications and exposes battery data without any cloud service.
 
-The integration is read-only: it never sends configuration or control commands to the battery.
+The integration listens by default. Optional active polling sends only requests for readings and device information. It never changes battery settings or controls the battery.
 
 [![Open Marketplace repository on My Home Assistant](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=mkushnirenko&repository=bsl-bt_local&category=integration)
 [![Open HACS repository on My Home Assistant](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=mkushnirenko&repository=bsl-bt_local&category=integration)
@@ -60,6 +60,17 @@ If automatic discovery does not show the device, open the integration manually a
 
 The integration validates that the device exposes the expected BSL service and data characteristic before creating the config entry.
 
+### Update mode
+
+Open **Settings → Devices & services → BSL-BT Local → Configure** for the relevant logger.
+
+- **Passive listening** is the default. The integration receives Bluetooth notifications, usually once a minute, without sending data requests.
+- **Active polling** keeps the subscription and sends telemetry requests over the same BLE connection. On the next screen, choose **3, 5 or 10 seconds** between cycle starts. The suggested interval is 5 seconds. Changes apply without a restart.
+
+Polling starts after a packet supplies the gateway serial for the current connection. This can take about a minute. Each cycle requests battery readings, protection and balance, cell voltages, temperatures and MOS states in sequence. A slow cycle can exceed the chosen interval. Missed cycles do not queue up. In active mode, use **Refresh readings** to bring the next cycle forward.
+
+The adapter must support GATT writes with response on FF01. If writes are unavailable, the integration keeps listening. After three consecutive request failures it pauses polling for 60 seconds before retrying. Check `polling` in the downloaded diagnostics for the current mode, status, request counters and last response time.
+
 ## Entities
 
 ### Sensors
@@ -113,14 +124,14 @@ Balance state and both cell numbers appear under Sensors. The two BMS code entit
 - The `mosStatus` values `chargeSw` and `dischargeSw` are mapped as `1 = on`, `0 = off`. The exact polarity still needs confirmation on real hardware.
 - The `fault` value is exposed as a raw integer and as a list of set bit positions. The meaning of individual bits is not claimed until it is confirmed for this logger.
 - `protection` is exposed as a raw value. `balance` is shown as `balancing` when it is non-zero and `idle` otherwise; the meaning of non-zero values is not confirmed. `EquilibriumState` is exposed as a flag. Their semantics are firmware-dependent.
-- The pack serial number and firmware version come from the `get_pack_sn` and `get_version` replies. These packets arrive only about every 25 minutes, and the reply format is not confirmed on hardware, so the values can stay unknown for a while after a restart.
+- The logger sends device information about every 25 minutes. Active polling also requests firmware, pack serial number and inverter protocols once per connection over the first three successful cycles.
 - GPS data from `LocationReport` is parsed for diagnostics but is not exposed as sensors.
 - `get_pack_sn` and `get_version` replies are used for the pack serial number and firmware version. The raw payload of `get_inverter_protocol` is kept only in diagnostics.
 - Other unknown packet identifiers are counted and shown in the last-packet attributes and diagnostics rather than being treated as errors. Their latest raw payloads are also stored in diagnostics (`raw_payloads`).
 
 ### Balance and data freshness
 
-The logger sets the reporting interval. After five minutes without a complete, non-duplicate packet, the integration reconnects automatically. A missing balance field alone does not trigger a reconnect.
+The logger sets the passive reporting interval. After five minutes without a complete, non-duplicate packet, the integration reconnects automatically. A missing balance field alone does not trigger a reconnect.
 
 **Balance state** uses `balance` and **BMS balancing flag** uses `EquilibriumState` independently. Both accept numbers, numeric strings, booleans and explicit text pairs such as `on/off`, `true/false`, `yes/no`, `active/inactive` and `balancing/idle`. A missing or invalid field keeps the last valid value. Before the first valid reading the state is unknown.
 
@@ -177,7 +188,7 @@ MIT
 
 Локальна інтеграція Home Assistant для акумуляторів BSL B-LFP48 з Bluetooth-логером WL1001-WB-GPS. Інтеграція підключається до логера напряму через BLE, підписується на JSON-повідомлення та показує дані акумулятора без хмарних сервісів.
 
-Інтеграція працює лише на читання: вона не надсилає команди керування чи налаштування.
+За замовчуванням інтеграція лише отримує дані. У режимі активного опитування вона додатково запитує показники й відомості про пристрій. Інтеграція не змінює налаштування акумулятора й не керує ним.
 
 [![Open Marketplace repository on My Home Assistant](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=mkushnirenko&repository=bsl-bt_local&category=integration)
 [![Open HACS repository on My Home Assistant](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=mkushnirenko&repository=bsl-bt_local&category=integration)
@@ -235,6 +246,17 @@ MIT
 
 Перед створенням запису інтеграція перевіряє, чи пристрій надає очікуваний сервіс і характеристику даних BSL.
 
+### Режим отримання даних
+
+Відкрийте **Налаштування → Пристрої та служби → BSL-BT Local → Налаштувати** для потрібного логера.
+
+- **Пасивне отримання** увімкнено за замовчуванням. Інтеграція отримує Bluetooth-повідомлення, зазвичай раз на хвилину, без додаткових запитів.
+- **Активне опитування** зберігає підписку й додатково запитує показники через те саме BLE-з’єднання. На наступному екрані виберіть інтервал між початками циклів у **3, 5 або 10 секунд**. Початкове значення — 5 секунд. Зміни діють без перезапуску.
+
+Опитування починається після отримання серійного номера логера в поточному з’єднанні. Це може зайняти близько хвилини. Кожен цикл послідовно запитує показники акумулятора, стан захисту й балансування, напруги комірок, температури та стан MOS. Якщо відповіді надходять повільно, цикл може тривати довше. Пропущені цикли не накопичуються. В активному режимі кнопка **Оновити показники** дозволяє запустити наступний цикл раніше.
+
+Адаптер має підтримувати запис у характеристику FF01 з підтвердженням. Якщо запис недоступний, інтеграція продовжує отримувати повідомлення. Після трьох невдалих запитів поспіль опитування призупиняється на 60 секунд і відновлюється автоматично. У розділі `polling` завантаженої діагностики можна перевірити режим, стан, лічильники запитів і час останньої відповіді.
+
 ## Сутності
 
 ### Сенсори
@@ -288,14 +310,14 @@ MIT
 - Значення `chargeSw` і `dischargeSw` відображаються як `1 = увімкнено`, `0 = вимкнено`. Точна полярність ще потребує перевірки на реальному пристрої.
 - `fault` показується як сире ціле число та список встановлених бітів. Значення окремих бітів не трактується без підтвердження.
 - `protection` показується як сире значення. `balance` показується як `balancing`, якщо воно не нульове, і `idle` в іншому випадку; значення ненульових варіантів не підтверджене. `EquilibriumState` показується як прапорець.
-- Серійний номер і версія прошивки беруться з відповідей `get_pack_sn` і `get_version`. Ці пакети приходять приблизно раз на 25 хвилин, а формат відповіді не підтверджений на реальному пристрої, тому після перезапуску значення деякий час можуть бути невідомими.
+- Логер надсилає інформацію про пристрій приблизно раз на 25 хвилин. У режимі активного опитування інтеграція також запитує версію прошивки, серійний номер акумулятора й протоколи інвертора один раз за з’єднання протягом перших трьох успішних циклів.
 - GPS з `LocationReport` розбирається для діагностики, але не виноситься в сенсори.
 - Відповіді `get_pack_sn` і `get_version` використовуються для серійного номера батареї та версії прошивки. Сирий вміст `get_inverter_protocol` зберігається лише в діагностиці.
 - Інші невідомі ідентифікатори пакетів підраховуються та показуються в атрибутах останнього пакета й діагностиці. Їхній останній сирий вміст також зберігається в діагностиці (`raw_payloads`).
 
 ### Балансування та актуальність даних
 
-Частоту передавання даних визначає логер. Якщо протягом п’яти хвилин не надійшло жодного повного пакета без повторів, інтеграція автоматично перепідключається. Відсутність лише поля балансування не спричиняє перепідключення.
+Частоту передавання даних у пасивному режимі визначає логер. Якщо протягом п’яти хвилин не надійшло жодного повного пакета без повторів, інтеграція автоматично перепідключається. Відсутність лише поля балансування не спричиняє перепідключення.
 
 **Стан балансування** використовує `balance`, а **Прапорець балансування BMS** — `EquilibriumState`. Обидва поля обробляються незалежно. Підтримуються числа, числові рядки, логічні значення та текстові пари `on/off`, `true/false`, `yes/no`, `active/inactive` і `balancing/idle`. Якщо поле відсутнє або некоректне, сенсор зберігає останнє коректне значення. До першого коректного показання стан невідомий.
 

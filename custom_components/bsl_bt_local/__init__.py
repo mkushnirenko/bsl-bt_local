@@ -22,10 +22,18 @@ async def async_setup_entry(
     coordinator = BSLDataUpdateCoordinator(hass, entry, address, entry.title)
     entry.runtime_data = coordinator
     entry.async_on_unload(coordinator.async_shutdown)
+    entry.async_on_unload(entry.add_update_listener(_async_update_options))
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     await coordinator.async_start()
     return True
+
+
+async def _async_update_options(hass: HomeAssistant, entry: ConfigEntry[Any]) -> None:
+    """Apply changes to the existing subscription."""
+    coordinator = entry.runtime_data
+    coordinator.poller.configure(entry.options)
+    coordinator.async_update_listeners()
 
 
 async def async_unload_entry(

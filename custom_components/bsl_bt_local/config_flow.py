@@ -11,7 +11,9 @@ from homeassistant.components.bluetooth import (
     BluetoothServiceInfoBleak,
     async_discovered_service_info,
 )
-from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
+from homeassistant.core import callback
+from homeassistant.helpers.selector import SelectSelector, SelectSelectorConfig, SelectSelectorMode
 
 from .bluetooth import (
     BSLBluetoothError,
@@ -22,7 +24,18 @@ from .bluetooth import (
     is_supported_service_info,
     normalize_address,
 )
-from .const import CONF_ADDRESS, CONF_NAME, DEFAULT_NAME, DOMAIN
+from .const import (
+    CONF_ADDRESS,
+    CONF_NAME,
+    CONF_POLL_INTERVAL,
+    CONF_UPDATE_MODE,
+    DEFAULT_NAME,
+    DEFAULT_POLL_INTERVAL,
+    DOMAIN,
+    MODE_ACTIVE,
+    MODE_PASSIVE,
+    POLL_INTERVALS,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -36,6 +49,12 @@ class BSLBTConfigFlow(ConfigFlow, domain=DOMAIN):
     """Handle a config flow for a BSL battery logger."""
 
     VERSION = 1
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
+        """Configure each logger independently, including on HA 2024.8."""
+        return BSLOptionsFlow(dict(config_entry.options))
 
     def __init__(self) -> None:
         super().__init__()
@@ -236,3 +255,65 @@ class BSLBTConfigFlow(ConfigFlow, domain=DOMAIN):
     @staticmethod
     def _default_name(address: str) -> str:
         return f"{DEFAULT_NAME} {address[-5:]}"
+
+
+class BSLOptionsFlow(OptionsFlow):
+    """Offer an interval only when the user opts into sending requests."""
+
+    def __init__(self, options: dict[str, Any]) -> None:
+        super().__init__()
+        self._saved = options
+
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        if user_input is not None:
+            if user_input[CONF_UPDATE_MODE] == MODE_ACTIVE:
+                return await self.async_step_interval()
+            return self.async_create_entry(
+                title="", data={**self._saved, CONF_UPDATE_MODE: MODE_PASSIVE}
+            )
+
+        return self.async_show_form(
+            step_id="init",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(
+                        CONF_UPDATE_MODE, default=self._saved.get(CONF_UPDATE_MODE, MODE_PASSIVE)
+                    ): SelectSelector(
+                        SelectSelectorConfig(
+                            options=[MODE_PASSIVE, MODE_ACTIVE],
+                            mode=SelectSelectorMode.DROPDOWN,
+                            translation_key=CONF_UPDATE_MODE,
+                        )
+                    ),
+                }
+            ),
+        )
+
+    async def async_step_interval(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        if user_input is not None:
+            return self.async_create_entry(
+                title="",
+                data={
+                    **self._saved,
+                    CONF_UPDATE_MODE: MODE_ACTIVE,
+                    CONF_POLL_INTERVAL: int(user_input[CONF_POLL_INTERVAL]),
+                },
+            )
+
+        interval = self._saved.get(CONF_POLL_INTERVAL, DEFAULT_POLL_INTERVAL)
+        return self.async_show_form(
+            step_id="interval",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_POLL_INTERVAL, default=str(interval)): SelectSelector(
+                        SelectSelectorConfig(
+                            options=[str(seconds) for seconds in POLL_INTERVALS],
+                            mode=SelectSelectorMode.DROPDOWN,
+                            translation_key=CONF_POLL_INTERVAL,
+                        )
+                    ),
+                }
+            ),
+        )

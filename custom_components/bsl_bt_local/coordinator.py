@@ -31,6 +31,7 @@ from .const import (
     STALE_AFTER,
 )
 from .parser import JSONStreamParser
+from .polling import TelemetryPoller
 from .state import BSLState
 
 _LOGGER = logging.getLogger(__name__)
@@ -63,6 +64,7 @@ class BSLDataUpdateCoordinator(DataUpdateCoordinator[BSLState]):
         self.state = BSLState()
         self.data = self.state
         self.parser = JSONStreamParser()
+        self.poller = TelemetryPoller(entry.options)
         self._client: BleakClientWithServiceCache | None = None
         self._connected = False
         self._connect_task: asyncio.Task[None] | None = None
@@ -169,6 +171,7 @@ class BSLDataUpdateCoordinator(DataUpdateCoordinator[BSLState]):
         )
         self._client = client
         self.parser.reset_buffer()
+        self.poller.reset_connection()
 
         @callback
         def handle_notification(sender: BleakGATTCharacteristic, data: bytearray) -> None:
@@ -188,6 +191,17 @@ class BSLDataUpdateCoordinator(DataUpdateCoordinator[BSLState]):
         _LOGGER.debug("Connected and subscribed to %s; waiting for notifications", self.address)
         self.async_set_updated_data(self.state)
 
+        async def write_request(payload: bytes) -> None:
+            if self._shutdown or self._disconnect_event.is_set() or self._client is not client:
+                raise BSLConnectionError("Bluetooth disconnected")
+            await client.write_gatt_char(characteristic, payload, response=True)
+
+        polling = None
+        if "write" in characteristic.properties:
+            polling = self.hass.async_create_background_task(
+                self.poller.run(write_request), f"{DOMAIN} {self.address} polling"
+            )
+
         try:
             async with asyncio.timeout(STALE_AFTER.total_seconds()) as watchdog:
                 self._watchdog = watchdog
@@ -198,6 +212,10 @@ class BSLDataUpdateCoordinator(DataUpdateCoordinator[BSLState]):
             raise BSLConnectionError(f"No complete packets for {STALE_AFTER}") from err
         finally:
             self._watchdog = None
+            if polling is not None:
+                polling.cancel()
+                await asyncio.gather(polling, return_exceptions=True)
+            self.poller.reset_connection()
 
         if not self._shutdown:
             raise BSLConnectionError("Bluetooth connection lost")
@@ -262,6 +280,7 @@ class BSLDataUpdateCoordinator(DataUpdateCoordinator[BSLState]):
         previous = tuple(reading.active for reading in readings)
         for packet in packets:
             state.ingest(packet, received_at=received_at)
+            self.poller.observe(packet)
         if any(reading.last_valid_at == received_at for reading in readings):
             # Save transitions promptly and batch unchanged timestamps to limit disk writes.
             changed = previous != tuple(reading.active for reading in readings)

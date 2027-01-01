@@ -19,6 +19,7 @@ class FakeCoordinator:
     def __init__(self, hass, logger, **kwargs):
         self.hass = hass
         self.async_set_updated_data = MagicMock()
+        self.async_update_listeners = MagicMock()
         self.async_shutdown_mock = AsyncMock()
 
     async def async_shutdown(self):
@@ -33,7 +34,9 @@ def modules():
     ble.BSLBluetoothError = RuntimeError
     ble.BSLConnectionError = ble.BSLDeviceNotFound = ble.BSLNotSupported = RuntimeError
     ble.async_disconnect = AsyncMock()
-    ble.async_connect = AsyncMock(side_effect=lambda *args: (object(), object()))
+    ble.async_connect = AsyncMock(
+        side_effect=lambda *args: (object(), SimpleNamespace(properties=[]))
+    )
     ble.async_subscribe = AsyncMock()
     mocks = {
         "bleak.backends.characteristic": MagicMock(),
@@ -59,7 +62,7 @@ def test_watchdog_reconnect_and_restore(modules, monkeypatch):
     monkeypatch.setattr(coordinator, "MIN_RECONNECT_DELAY", 0)
     subscribed = asyncio.Queue()
     ble.async_subscribe.side_effect = lambda client, char, cb: subscribed.put_nowait(cb)
-    entry = SimpleNamespace(entry_id="test", title="test", data={}, unique_id="test")
+    entry = SimpleNamespace(entry_id="test", title="test", data={}, options={}, unique_id="test")
     hass = SimpleNamespace(
         async_create_background_task=lambda coro, name: asyncio.create_task(coro, name=name)
     )
@@ -118,5 +121,78 @@ def test_watchdog_reconnect_and_restore(modules, monkeypatch):
         new_notify(char, b'{"identifier":"RackAlarmRequest","balance":true}')
         assert restored.state.balancing is True
         await restored.async_shutdown()
+
+    asyncio.run(run())
+
+
+def test_live_polling_follows_connection_and_options(modules, monkeypatch):
+    coordinator, diagnostics, _, ble = modules
+    monkeypatch.setattr(coordinator, "MIN_RECONNECT_DELAY", 0)
+    integration = import_module(PACKAGE)
+    subscribed = asyncio.Queue()
+    writes = asyncio.Queue()
+    char = SimpleNamespace(uuid="test", properties=["notify", "write"])
+    clients = [MagicMock(), MagicMock()]
+    for client in clients:
+        client.write_gatt_char = AsyncMock(
+            side_effect=lambda c, payload, response: writes.put_nowait((c, payload, response))
+        )
+    ble.async_connect.side_effect = [(client, char) for client in clients]
+    ble.async_subscribe.side_effect = lambda client, c, cb: subscribed.put_nowait(cb)
+    entry = SimpleNamespace(entry_id="test", title="test", data={}, options={}, unique_id="test")
+    hass = SimpleNamespace(
+        async_create_background_task=lambda coro, name: asyncio.create_task(coro, name=name)
+    )
+
+    async def run():
+        instance = coordinator.BSLDataUpdateCoordinator(hass, entry, "test", "test")
+        entry.runtime_data = instance
+        await instance.async_start()
+        notify = await asyncio.wait_for(subscribed.get(), 1)
+        notify(char, b'{"identifier":"TempUpdate","gw_sn":"FIRST","T1":21}')
+        await asyncio.sleep(0)
+        assert writes.empty()
+        entry.options = {"update_mode": "active", "poll_interval": 10}
+        await integration._async_update_options(hass, entry)
+        characteristic, payload, response = await asyncio.wait_for(writes.get(), 1)
+        assert characteristic is char and response is True
+        assert json.loads(payload[1:-1])["sn"] == "FIRST_bms"
+        notify(char, b'{"status":1,"data_type":"service","mi":111}')
+        await asyncio.sleep(0)
+        assert writes.empty()
+        notify(
+            char,
+            b'{"identifier":"RackInformationRequest","mi":111,"gw_sn":"FIRST","Current":2}',
+        )
+        _, alarm, _ = await asyncio.wait_for(writes.get(), 1)
+        assert json.loads(alarm[1:-1])["identifier"] == "RackAlarmRequest"
+        entry.options = {"update_mode": "passive"}
+        await integration._async_update_options(hass, entry)
+        notify(
+            char,
+            b'{"identifier":"RackAlarmRequest","mi":3,"gw_sn":"FIRST","tags":{"balance":1}}',
+        )
+        await asyncio.sleep(0)
+        assert instance.state.balancing
+        assert writes.empty()
+        report = await diagnostics.async_get_config_entry_diagnostics(hass, entry)
+        assert report["polling"]["stats"]["replies"] == 2
+        assert report["polling"]["mode"] == "passive"
+        assert report["parser"]["stats"]["acknowledgements"] == 1
+        entry.options = {"update_mode": "active", "poll_interval": 3}
+        await integration._async_update_options(hass, entry)
+        await asyncio.wait_for(writes.get(), 1)
+        instance._handle_disconnect(clients[0])
+        new_notify = await asyncio.wait_for(subscribed.get(), 1)
+        notify(char, b'{"identifier":"TempUpdate","gw_sn":"FIRST","T1":23}')
+        await asyncio.sleep(0)
+        assert writes.empty()
+        new_notify(char, b'{"identifier":"TempUpdate","gw_sn":"SECOND","T1":24}')
+        _, payload, _ = await asyncio.wait_for(writes.get(), 1)
+        assert json.loads(payload[1:-1])["sn"] == "SECOND_bms"
+        await instance.async_shutdown()
+        assert not instance.connected
+        assert not writes.qsize()
+        assert all(task is asyncio.current_task() for task in asyncio.all_tasks())
 
     asyncio.run(run())

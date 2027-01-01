@@ -29,6 +29,7 @@ class ParserStats:
     notifications: int = 0
     packets_received: int = 0
     duplicates_ignored: int = 0
+    acknowledgements: int = 0
     parse_errors: int = 0
     oversized_drops: int = 0
 
@@ -172,6 +173,15 @@ class JSONStreamParser:
 
     def _build_packet(self, decoded: dict[str, Any]) -> ParsedPacket | None:
         identifier = decoded.get("identifier")
+        if (
+            identifier is None
+            and decoded.get("data_type") == "service"
+            and "mi" in decoded
+            and "status" in decoded
+        ):
+            # The logger confirms the request before sending the actual readings.
+            self.stats.acknowledgements += 1
+            return None
         if not isinstance(identifier, str) or not identifier:
             self.stats.parse_errors += 1
             return None
