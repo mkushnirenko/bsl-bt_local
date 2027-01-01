@@ -65,6 +65,7 @@ def build_request(identifier: str, gateway: str, timestamp_ms: int) -> bytes:
 class PollStats:
     requests: int = 0
     replies: int = 0
+    unmatched_packets: int = 0
     timeouts: int = 0
     write_errors: int = 0
     consecutive_failures: int = 0
@@ -125,21 +126,34 @@ class TelemetryPoller:
         if self.status == "polling":
             self._wake.set()
 
-    def observe(self, packet: ParsedPacket) -> None:
-        """Learn the logger's serial and distinguish replies from periodic broadcasts."""
+    def observe(self, packet: ParsedPacket) -> bool:
+        """Learn the gateway and decide whether this packet may update HA."""
         values = packet.values
         gateway = values.get("gw_sn")
-        if not isinstance(gateway, str) or not GATEWAY_PATTERN.fullmatch(gateway):
-            return
-        if self._gateway is None and packet.identifier in REQUEST_IDS:
+        # Use the first broadcast to address active requests before accepting readings.
+        if (
+            self._gateway is None
+            and packet.identifier in REQUEST_IDS
+            and isinstance(gateway, str)
+            and GATEWAY_PATTERN.fullmatch(gateway)
+        ):
             self._gateway = gateway
             self._wake.set()
+        mi = values.get("mi")
         if (
             self._pending == packet.identifier
+            and not self._reply.is_set()
             and gateway == self._gateway
-            and values.get("mi") == REQUEST_IDS[self._pending]
+            and type(mi) is int
+            and mi == REQUEST_IDS[self._pending]
         ):
+            # Consume at most one reply, even for concatenated notifications.
             self._reply.set()
+            return True
+        if self.interval is None:
+            return True
+        self.stats.unmatched_packets += 1
+        return False
 
     async def _request(self, write: WriteRequest, identifier: str) -> None:
         assert self._gateway is not None
@@ -206,7 +220,7 @@ class TelemetryPoller:
                         break
 
                 if identifier == extra:
-                    # A broadcast may have supplied this value while we were waiting.
+                    # Device details may already have arrived in passive mode.
                     if identifier in received_info or self.stats.consecutive_failures:
                         break
                     pending_info.remove(identifier)
@@ -220,7 +234,7 @@ class TelemetryPoller:
             if self.interval is None:
                 self.stats.consecutive_failures = 0
             elif self.stats.consecutive_failures >= FAILURE_LIMIT:
-                _LOGGER.warning("Pausing WL1001 requests for %s s, still listening", RETRY_DELAY)
+                _LOGGER.warning("Pausing WL1001 requests for %s s", RETRY_DELAY)
                 self._paused = True
                 self._wake.clear()
                 await self._wait(RETRY_DELAY)

@@ -46,7 +46,7 @@
     "step": {
       "init": {
         "title": "Data updates",
-        "description": "Passive mode receives updates from the logger, typically once a minute. Active mode also sends requests for readings.",
+        "description": "Passive mode receives updates from the logger, typically once a minute. Active mode only uses replies to the integration's requests.",
         "data": {
           "update_mode": "Update mode"
         }

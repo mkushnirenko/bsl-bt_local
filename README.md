@@ -65,13 +65,13 @@ The integration validates that the device exposes the expected BSL service and d
 Open **Settings → Devices & services → BSL-BT Local → Configure** for the relevant logger.
 
 - **Passive listening** is the default. The integration receives Bluetooth notifications, usually once a minute, without sending data requests.
-- **Active polling** keeps the subscription and sends telemetry requests over the same BLE connection. On the next screen, choose **3, 5 or 10 seconds** between cycle starts. The suggested interval is 5 seconds. Changes apply without a restart.
+- **Active polling** only updates sensors from the first reply matching the current request, gateway serial and message ID (`mi`). On the next screen, choose **3, 5 or 10 seconds** between cycle starts. The suggested interval is 5 seconds. Changes apply without a restart.
 
-Polling starts after a packet supplies the gateway serial for the current connection. This can take about a minute. Each cycle requests battery readings, protection and balance, cell voltages, temperatures and MOS states in sequence.
+Replies and periodic broadcasts share one Bluetooth subscription. Active polling uses a broadcast to learn the gateway serial after connecting. This can take about a minute. Broadcast readings are ignored. Each cycle requests battery readings, protection and balance, cell voltages, temperatures and MOS states in sequence.
 
 The five readings are requested at equal intervals. At the 3-second setting, requests start 600 ms apart. Each of the first three cycles can include one extra request for missing device information, extending that cycle by 600 ms at this setting. The integration waits for each reply or timeout before sending the next request. Slow replies can extend a cycle without causing a burst of catch-up requests. **Refresh readings** brings the next cycle forward while preserving the spacing within the current cycle.
 
-The adapter must support GATT writes with response on FF01. If writes are unavailable, the integration keeps listening. After three consecutive request failures it pauses polling for 60 seconds before retrying. Check `polling` in the downloaded diagnostics for the current mode, status, request counters and last response time.
+The adapter must support GATT writes with response on FF01. If writes are unavailable, select passive listening to receive readings. After three consecutive failures, the integration pauses polling for 60 seconds without switching modes. In the downloaded diagnostics, `polling.stats.unmatched_packets` counts packets ignored in active mode, including broadcasts and late replies.
 
 ## Entities
 
@@ -135,7 +135,7 @@ Balance state and both cell numbers appear under Sensors. The two BMS code entit
 
 Open **Bluetooth connection** to see **Last data received (UTC)**. The live attribute keeps the last receipt time when the logger disconnects. The separate **Last data received** sensor is optional. When upgrading, disable it in its entity settings to stop frequent Activity entries. Keep it enabled if your automations depend on it.
 
-The logger sets the passive reporting interval. After five minutes without a complete, non-duplicate packet, the integration reconnects automatically. A missing balance field alone does not trigger a reconnect.
+The logger sets the passive reporting interval. After five minutes without a packet accepted in the selected mode, the integration reconnects automatically. A missing balance field alone does not trigger a reconnect.
 
 **Balance state** uses `balance` and **BMS balancing flag** uses `EquilibriumState` independently. Both accept numbers, numeric strings, booleans and explicit text pairs such as `on/off`, `true/false`, `yes/no`, `active/inactive` and `balancing/idle`. A missing or invalid field keeps the last valid value. Before the first valid reading the state is unknown.
 
@@ -255,13 +255,13 @@ MIT
 Відкрийте **Налаштування → Пристрої та служби → BSL-BT Local → Налаштувати** для потрібного логера.
 
 - **Пасивне отримання** увімкнено за замовчуванням. Інтеграція отримує Bluetooth-повідомлення, зазвичай раз на хвилину, без додаткових запитів.
-- **Активне опитування** зберігає підписку й додатково запитує показники через те саме BLE-з’єднання. На наступному екрані виберіть інтервал між початками циклів у **3, 5 або 10 секунд**. Початкове значення — 5 секунд. Зміни діють без перезапуску.
+- **Активне опитування** оновлює показники лише за першою відповіддю, у якій збігаються тип поточного запиту, серійний номер логера й ідентифікатор повідомлення (`mi`). На наступному екрані виберіть інтервал між початками циклів у **3, 5 або 10 секунд**. Початкове значення — 5 секунд. Зміни діють без перезапуску.
 
-Опитування починається після отримання серійного номера логера в поточному з’єднанні. Це може зайняти близько хвилини. Кожен цикл послідовно запитує показники акумулятора, стан захисту й балансування, напруги комірок, температури та стан MOS.
+Відповіді та періодичні повідомлення надходять через одну підписку Bluetooth. В активному режимі інтеграція дізнається серійний номер логера з періодичного повідомлення після підключення. Це може зайняти близько хвилини. Показники з таких повідомлень ігноруються. Кожен цикл послідовно запитує показники акумулятора, стан захисту й балансування, напруги комірок, температури та стан MOS.
 
 Інтеграція рівномірно розподіляє п’ять запитів у часі. За інтервалу 3 секунди запити починаються з кроком 600 мс. У кожному з перших трьох циклів можливий один додатковий запит відомостей про пристрій. За такого налаштування він подовжує цикл на 600 мс. Перед кожним наступним запитом інтеграція чекає на відповідь або завершення часу очікування. Якщо відповідь затримується, цикл може тривати довше. Пропущені запити не накопичуються. Кнопка **Оновити показники** запускає наступний цикл раніше, зберігаючи паузи між запитами поточного циклу.
 
-Адаптер має підтримувати запис у характеристику FF01 з підтвердженням. Якщо запис недоступний, інтеграція продовжує отримувати повідомлення. Після трьох невдалих запитів поспіль опитування призупиняється на 60 секунд і відновлюється автоматично. У розділі `polling` завантаженої діагностики можна перевірити режим, стан, лічильники запитів і час останньої відповіді.
+Адаптер має підтримувати запис у характеристику FF01 з підтвердженням. Якщо запис недоступний, виберіть пасивне отримання даних. Після трьох невдалих запитів поспіль інтеграція призупиняє опитування на 60 секунд без зміни режиму. У завантаженій діагностиці лічильник `polling.stats.unmatched_packets` показує кількість проігнорованих в активному режимі пакетів, зокрема періодичних повідомлень і запізнілих відповідей.
 
 ## Сутності
 
@@ -325,7 +325,7 @@ MIT
 
 Відкрийте **З'єднання Bluetooth**, щоб переглянути атрибут **Час отримання останніх даних (UTC)**. Останній час залишається доступним і після розриву з’єднання. Після оновлення можна вимкнути окремий сенсор **Час отримання останніх даних** у налаштуваннях цієї сутності, щоб прибрати часті записи з «Активності». Залиште його ввімкненим, якщо він потрібен автоматизаціям.
 
-Частоту передавання даних у пасивному режимі визначає логер. Якщо протягом п’яти хвилин не надійшло жодного повного пакета без повторів, інтеграція автоматично перепідключається. Відсутність лише поля балансування не спричиняє перепідключення.
+Частоту передавання даних у пасивному режимі визначає логер. Якщо протягом п’яти хвилин інтеграція не прийняла жодного пакета у вибраному режимі, вона автоматично перепідключається. Відсутність лише поля балансування не спричиняє перепідключення.
 
 **Стан балансування** використовує `balance`, а **Прапорець балансування BMS** — `EquilibriumState`. Обидва поля обробляються незалежно. Підтримуються числа, числові рядки, логічні значення та текстові пари `on/off`, `true/false`, `yes/no`, `active/inactive` і `balancing/idle`. Якщо поле відсутнє або некоректне, сенсор зберігає останнє коректне значення. До першого коректного показання стан невідомий.
 

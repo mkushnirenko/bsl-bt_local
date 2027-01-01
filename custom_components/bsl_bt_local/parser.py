@@ -191,7 +191,10 @@ class JSONStreamParser:
             timestamp = self._parse_timestamp(decoded.get("time"))
 
         tags = decoded.get("tags")
-        values = {**decoded, **tags} if isinstance(tags, dict) else decoded
+        values = decoded
+        if isinstance(tags, dict):
+            # Only the envelope identifies a reply. Readings must not supply routing fields.
+            values = {**decoded, **{k: v for k, v in tags.items() if k not in ("mi", "gw_sn")}}
 
         canonical = json.dumps(
             decoded,

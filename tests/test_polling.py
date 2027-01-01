@@ -47,6 +47,41 @@ def test_only_known_queries_and_valid_serials():
         polling.build_request("TempUpdate", 'bad"_sn', 1000)
 
 
+@pytest.mark.parametrize("identifier", CYCLE + INFO)
+def test_active_accepts_only_the_first_matching_reply(identifier):
+    async def run():
+        poller = polling.TelemetryPoller(ACTIVE)
+        mi = polling.REQUEST_IDS[identifier]
+        # A broadcast can supply the serial even when writes are unavailable.
+        assert not poller.observe(reply(identifier, mi))
+        assert poller.status == "write_unavailable"
+        results = []
+
+        async def write(payload):
+            for packet in (
+                reply(identifier, 99999),
+                reply(identifier, mi, "OTHER"),
+                reply(identifier, mi, ""),
+                reply(identifier, None),
+                reply(identifier, True),
+                reply("LocationReport", mi),
+                reply(identifier, mi),
+                reply(identifier, mi),
+            ):
+                results.append(poller.observe(packet))
+
+        await asyncio.wait_for(poller._request(write, identifier), 1)
+        assert results == [False] * 6 + [True, False]
+        assert not poller.observe(reply(identifier, mi))
+        assert poller.stats.replies == 1
+        assert poller.stats.unmatched_packets == 9
+        poller.configure({})
+        assert poller.observe(reply(identifier, 99999))
+        assert poller.observe(ParsedPacket(identifier, {}, None))
+
+    asyncio.run(run())
+
+
 def test_acknowledgement_is_not_a_measurement_or_parse_error():
     parser = JSONStreamParser()
     ack = b'{"data_type":"service","mi":3,"status":1,"time":123}'
@@ -130,18 +165,18 @@ def test_slow_response_shifts_later_requests_without_catch_up(monkeypatch):
     asyncio.run(run())
 
 
-def test_broadcast_during_startup_skips_redundant_query():
+def test_device_details_already_received_in_passive_mode_skip_redundant_query():
     async def run():
-        poller = polling.TelemetryPoller(ACTIVE)
-        poller.observe(reply("get_pack_sn", 12345))
-        received = {"get_pack_sn"}
+        poller = polling.TelemetryPoller({})
+        assert poller.observe(reply("get_pack_sn", 12345))
+        assert poller.observe(reply("get_version", 12346))
+        received = {"get_pack_sn", "get_version"}
+        poller.configure(ACTIVE)
         sent = []
 
         async def write(payload):
             request = json.loads(payload[1:-1])
             sent.append(request["identifier"])
-            if len(sent) == 3:
-                received.add("get_version")
             poller.observe(reply(request["identifier"], request["mi"]))
 
         async def advance(delay, *, between_requests=False):
@@ -151,7 +186,7 @@ def test_broadcast_during_startup_skips_redundant_query():
         poller._wait = advance
         with pytest.raises(asyncio.CancelledError):
             await poller.run(write, received_info=received)
-        assert sent == [*CYCLE, *CYCLE, "get_inverter_protocol", *CYCLE]
+        assert sent == [*CYCLE, "get_inverter_protocol", *CYCLE, *CYCLE]
 
     asyncio.run(run())
 
@@ -276,6 +311,7 @@ def test_timeouts_and_write_errors_temporarily_pause_polling(monkeypatch):
         task = asyncio.create_task(poller.run(write))
         await asyncio.wait_for(paused.wait(), 3)
         assert poller.status == "retry_delay"
+        assert not poller.observe(reply("RackInformationRequest", 111))
         assert poller.stats.timeouts == 1
         assert poller.stats.write_errors == 2
         await asyncio.wait_for(retried.wait(), 1)

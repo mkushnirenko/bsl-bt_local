@@ -211,7 +211,7 @@ class BSLDataUpdateCoordinator(DataUpdateCoordinator[BSLState]):
         except TimeoutError as err:
             self.watchdog_reconnects += 1
             self.last_timeout_at = datetime.now(UTC)
-            raise BSLConnectionError(f"No complete packets for {STALE_AFTER}") from err
+            raise BSLConnectionError(f"No accepted packets for {STALE_AFTER}") from err
         finally:
             self._watchdog = None
             if polling is not None:
@@ -272,6 +272,12 @@ class BSLDataUpdateCoordinator(DataUpdateCoordinator[BSLState]):
             )
             return
 
+        # The same FF01 subscription carries replies and unsolicited broadcasts.
+        # Only accepted packets may refresh the watchdog or any HA state.
+        packets = [packet for packet in packets if self.poller.observe(packet)]
+        if not packets:
+            return
+
         if self._watchdog is not None and not self._watchdog.expired():
             deadline = asyncio.get_running_loop().time() + STALE_AFTER.total_seconds()
             self._watchdog.reschedule(deadline)
@@ -282,8 +288,7 @@ class BSLDataUpdateCoordinator(DataUpdateCoordinator[BSLState]):
         previous = tuple(reading.active for reading in readings)
         accepted = False
         for packet in packets:
-            self.poller.observe(packet)
-            # All notifications share FF01. Keep the first device details per connection.
+            # Keep the first device details per connection.
             if packet.identifier in state.received_device_info:
                 continue
             state.ingest(packet, received_at=received_at)

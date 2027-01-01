@@ -152,12 +152,6 @@ def test_live_polling_follows_connection_and_options(modules, monkeypatch):
         notify(char, b'{"identifier":"TempUpdate","gw_sn":"FIRST","T1":21}')
         await asyncio.sleep(0)
         assert writes.empty()
-        entry.options = {"update_mode": "active", "poll_interval": 10}
-        await integration._async_update_options(hass, entry)
-        characteristic, payload, response = await asyncio.wait_for(writes.get(), 1)
-        assert characteristic is char and response is True
-        assert json.loads(payload[1:-1])["sn"] == "FIRST_bms"
-        notify(char, b'{"status":1,"data_type":"service","mi":111}')
         # Only the first usable device details are kept for this connection.
         notify(char, b'{"identifier":"get_version","tags":{}}')
         notify(char, b'{"identifier":"get_version","tags":{"version":"1.73"}}')
@@ -174,10 +168,43 @@ def test_live_polling_follows_connection_and_options(modules, monkeypatch):
         assert instance.state.raw_payloads["get_inverter_protocol"]["protocol"] == "test"
         assert instance.poller.stats.replies == 0
         assert writes.empty()
+        entry.options = {"update_mode": "active", "poll_interval": 10}
+        await integration._async_update_options(hass, entry)
+        characteristic, payload, response = await asyncio.wait_for(writes.get(), 1)
+        assert characteristic is char and response is True
+        assert json.loads(payload[1:-1])["sn"] == "FIRST_bms"
+        notify(char, b'{"status":1,"data_type":"service","mi":111}')
+        timer = instance._watchdog
+        timer.reschedule(asyncio.get_running_loop().time() + 10)
+        deadline = timer.when()
+        last_received = instance.state.last_packet_at
+        updates = instance.async_set_updated_data.call_count
         notify(
             char,
-            b'{"identifier":"RackInformationRequest","mi":111,"gw_sn":"FIRST","Current":2}',
+            b'{"identifier":"RackInformationRequest","gw_sn":"FIRST","mi":83291,'
+            b'"tags":{"RackTotalVoltage":33.05,"mi":111}}'
+            b'{"identifier":"RackAlarmRequest","gw_sn":"FIRST","mi":3,"balance":1}'
+            b'{"identifier":"CellVolUpdate","gw_sn":"FIRST","mi":1,"V1":65470}'
+            b'{"identifier":"TempUpdate","T1":99}',
         )
+        assert instance.state.packet_count == packet_count
+        assert instance.state.last_packet_at == last_received
+        assert instance.state.voltage_v is None
+        assert instance.state.temperatures_c == {1: 21}
+        assert instance.state.cells_mv == {}
+        assert not instance.state.balance_history
+        assert timer.when() == deadline
+        assert instance.async_set_updated_data.call_count == updates
+        notify(
+            char,
+            b'{"identifier":"RackInformationRequest","mi":111,"gw_sn":"FIRST",'
+            b'"tags":{"RackTotalVoltage":52.86,"Current":2}}'
+            b'{"identifier":"RackInformationRequest","mi":111,"gw_sn":"FIRST",'
+            b'"tags":{"RackTotalVoltage":327.68}}',
+        )
+        assert instance.state.voltage_v == 52.86
+        assert instance.state.packet_count == packet_count + 1
+        assert timer.when() > deadline
         _, alarm, _ = await asyncio.wait_for(writes.get(), 3)
         assert json.loads(alarm[1:-1])["identifier"] == "RackAlarmRequest"
         entry.options = {"update_mode": "passive"}
@@ -188,9 +215,12 @@ def test_live_polling_follows_connection_and_options(modules, monkeypatch):
         )
         await asyncio.sleep(0)
         assert instance.state.balancing
+        notify(char, b'{"identifier":"TempUpdate","T1":22}')
+        assert instance.state.temperatures_c == {1: 22}
         assert writes.empty()
         report = await diagnostics.async_get_config_entry_diagnostics(hass, entry)
         assert report["polling"]["stats"]["replies"] == 2
+        assert report["polling"]["stats"]["unmatched_packets"] == 5
         assert report["polling"]["mode"] == "passive"
         assert report["parser"]["stats"]["acknowledgements"] == 1
         entry.options = {"update_mode": "active", "poll_interval": 3}
@@ -201,13 +231,22 @@ def test_live_polling_follows_connection_and_options(modules, monkeypatch):
         assert not instance.state.received_device_info
         assert instance.state.firmware_version == "1.73"
         new_notify(char, b'{"identifier":"get_version","tags":{"version":"1.74"}}')
-        assert instance.state.firmware_version == "1.74"
+        assert instance.state.firmware_version == "1.73"
+        assert not instance.state.received_device_info
         notify(char, b'{"identifier":"TempUpdate","gw_sn":"FIRST","T1":23}')
         await asyncio.sleep(0)
         assert writes.empty()
         new_notify(char, b'{"identifier":"TempUpdate","gw_sn":"SECOND","T1":24}')
         _, payload, _ = await asyncio.wait_for(writes.get(), 1)
         assert json.loads(payload[1:-1])["sn"] == "SECOND_bms"
+        assert instance.state.temperatures_c == {1: 22}
+        # Filter by source only. A suspect value in a genuine reply remains visible.
+        new_notify(
+            char,
+            b'{"identifier":"RackInformationRequest","mi":111,"gw_sn":"SECOND",'
+            b'"tags":{"RackTotalVoltage":33.05}}',
+        )
+        assert instance.state.voltage_v == 33.05
         await instance.async_shutdown()
         assert not instance.connected
         assert not writes.qsize()

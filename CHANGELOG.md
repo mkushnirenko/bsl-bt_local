@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.3
+
+- In active mode, accept only the first reply that matches the pending request type, gateway serial and message ID. Periodic broadcasts still supply the gateway serial at startup but no longer update readings or reset the five-minute reconnect timer.
+- Show the number of ignored packets in `polling.stats.unmatched_packets` in downloaded diagnostics.
+- Passive listening remains the default. If the adapter cannot send requests, select passive listening to keep receiving readings.
+- This change isolates the source of measurements while intermittent spikes are under investigation. It does not filter values in matching replies or change existing history.
+
 ## 0.4.2
 
 - Space the five active polling requests evenly across the selected cycle. At 3, 5 or 10 seconds, requests start about 0.6, 1 or 2 seconds apart. Slow replies delay the next request without triggering a burst of writes.
