@@ -30,6 +30,12 @@ class BSLBinarySensorEntityDescription(BinarySensorEntityDescription):
     always_available: bool = False
 
 
+def _connection_attributes(coordinator: BSLDataUpdateCoordinator) -> dict[str, Any]:
+    """Keep the last HA receipt time visible even after a disconnect."""
+    received_at = coordinator.state.last_packet_at
+    return {"last_packet_at": received_at.isoformat() if received_at else None}
+
+
 def _charge_mos_attributes(
     coordinator: BSLDataUpdateCoordinator,
 ) -> dict[str, Any]:
@@ -75,6 +81,7 @@ BINARY_SENSOR_DESCRIPTIONS: tuple[BSLBinarySensorEntityDescription, ...] = (
         device_class=BinarySensorDeviceClass.CONNECTIVITY,
         entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=lambda coordinator: coordinator.connected,
+        attributes_fn=_connection_attributes,
         always_available=True,
     ),
     BSLBinarySensorEntityDescription(
@@ -112,6 +119,8 @@ async def async_setup_entry(
 class BSLBinarySensor(BSLDeviceEntity, BinarySensorEntity):
     """A binary sensor backed by the BSL coordinator state."""
 
+    # Packet times change continuously. Keep them out of recorded BLE attributes.
+    _unrecorded_attributes = frozenset({"last_packet_at"})
     entity_description: BSLBinarySensorEntityDescription
 
     def __init__(

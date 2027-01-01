@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.1
+
+- Show the last packet receipt time in UTC on the Bluetooth connection entity. The live attribute is excluded from recorded attributes.
+- Disable the standalone Last data received sensor by default on first registration. Existing installations retain their entity settings. Disable that sensor manually to stop its frequent Activity entries.
+
 ## 0.4.0
 
 - Keep passive listening as the default for both new and existing installations.

@@ -304,6 +304,7 @@ SENSOR_DESCRIPTIONS: tuple[BSLSensorEntityDescription, ...] = (
         translation_key="last_packet",
         device_class=SensorDeviceClass.TIMESTAMP,
         entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
         icon="mdi:clock-check-outline",
         value_fn=lambda state: state.last_packet_at,
         attributes_fn=_last_packet_attributes,

@@ -98,13 +98,13 @@ The adapter must support GATT writes with response on FF01. If writes are unavai
 | Balance state | - | `idle` or `balancing`. Raw `balance` and `EquilibriumState` values are attributes |
 | Battery serial number | - | Diagnostic, from the `get_pack_sn` reply |
 | Firmware version | - | Diagnostic, from the `get_version` reply; also shown on the device page |
-| Last data received | timestamp | Home Assistant receipt time. The logger time is available as `logger_packet_at` when provided. |
+| Last data received | timestamp | Disabled by default. Shows the Home Assistant receipt time. The logger time is available as `logger_packet_at` when provided. |
 
 ### Binary sensors
 
 | Entity | Notes |
 | --- | --- |
-| Bluetooth connection | Always available, shows the BLE link state |
+| Bluetooth connection | Always available. Shows the BLE link state and the latest Home Assistant receipt time in `last_packet_at` (UTC). |
 | Charge MOS | Diagnostic; raw `chargeSw` value is an attribute |
 | Discharge MOS | Diagnostic; raw `dischargeSw` value is an attribute |
 | Temperature warning | Diagnostic problem sensor from the alarm packet |
@@ -130,6 +130,8 @@ Balance state and both cell numbers appear under Sensors. The two BMS code entit
 - Other unknown packet identifiers are counted and shown in the last-packet attributes and diagnostics rather than being treated as errors. Their latest raw payloads are also stored in diagnostics (`raw_payloads`).
 
 ### Balance and data freshness
+
+Open **Bluetooth connection** to see **Last data received (UTC)**. The live attribute keeps the last receipt time when the logger disconnects. The separate **Last data received** sensor is optional. When upgrading, disable it in its entity settings to stop frequent Activity entries. Keep it enabled if your automations depend on it.
 
 The logger sets the passive reporting interval. After five minutes without a complete, non-duplicate packet, the integration reconnects automatically. A missing balance field alone does not trigger a reconnect.
 
@@ -284,13 +286,13 @@ MIT
 | Стан балансування | - | `idle` або `balancing`. Сирі значення `balance` і `EquilibriumState` в атрибутах |
 | Серійний номер акумулятора | - | Діагностика, з відповіді `get_pack_sn` |
 | Версія прошивки | - | Діагностика, з відповіді `get_version`; також показується на сторінці пристрою |
-| Час отримання останніх даних | час | Час отримання пакета в Home Assistant. Мітка часу логера доступна в атрибуті `logger_packet_at`, якщо вона є в пакеті. |
+| Час отримання останніх даних | час | Вимкнено за замовчуванням. Час отримання пакета в Home Assistant. Мітка часу логера доступна в атрибуті `logger_packet_at`, якщо вона є в пакеті. |
 
 ### Бінарні сенсори
 
 | Сутність | Примітки |
 | --- | --- |
-| З'єднання Bluetooth | Завжди доступне, показує стан BLE-з'єднання |
+| З'єднання Bluetooth | Завжди доступне. Показує стан BLE-з’єднання й час отримання останнього пакета в Home Assistant в атрибуті `last_packet_at` (UTC). |
 | MOS заряду | Діагностика; сире значення `chargeSw` в атрибутах |
 | MOS розряду | Діагностика; сире значення `dischargeSw` в атрибутах |
 | Температурне попередження | Діагностичний сенсор проблеми з пакета аварій |
@@ -316,6 +318,8 @@ MIT
 - Інші невідомі ідентифікатори пакетів підраховуються та показуються в атрибутах останнього пакета й діагностиці. Їхній останній сирий вміст також зберігається в діагностиці (`raw_payloads`).
 
 ### Балансування та актуальність даних
+
+Відкрийте **З'єднання Bluetooth**, щоб переглянути атрибут **Час отримання останніх даних (UTC)**. Останній час залишається доступним і після розриву з’єднання. Після оновлення можна вимкнути окремий сенсор **Час отримання останніх даних** у налаштуваннях цієї сутності, щоб прибрати часті записи з «Активності». Залиште його ввімкненим, якщо він потрібен автоматизаціям.
 
 Частоту передавання даних у пасивному режимі визначає логер. Якщо протягом п’яти хвилин не надійшло жодного повного пакета без повторів, інтеграція автоматично перепідключається. Відсутність лише поля балансування не спричиняє перепідключення.
 

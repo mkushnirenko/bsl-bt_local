@@ -188,7 +188,10 @@
     },
     "binary_sensor": {
       "ble_connection": {
-        "name": "Bluetooth connection"
+        "name": "Bluetooth connection",
+        "state_attributes": {
+          "last_packet_at": { "name": "Last data received (UTC)" }
+        }
       },
       "charge_mos": {
         "name": "Charge MOS"

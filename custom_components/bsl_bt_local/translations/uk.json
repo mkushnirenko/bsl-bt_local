@@ -188,7 +188,10 @@
     },
     "binary_sensor": {
       "ble_connection": {
-        "name": "З'єднання Bluetooth"
+        "name": "З'єднання Bluetooth",
+        "state_attributes": {
+          "last_packet_at": { "name": "Час отримання останніх даних (UTC)" }
+        }
       },
       "charge_mos": {
         "name": "MOS заряду"
